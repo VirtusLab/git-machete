@@ -2219,7 +2219,7 @@ Specify the alternative fork point commit after which the squashed part of histo
 .INDENT 3.5
 .sp
 .EX
-git machete s[tatus] [\-\-color=WHEN]
+git machete s[tatus] [\-\-color=WHEN] [\-\-json]
                      [\-l|\-\-list\-commits] [\-L|\-\-list\-commits\-with\-hashes]
                      [\-\-squash\-merge\-detection=MODE]
 .EE
@@ -2330,11 +2330,141 @@ develop
 .UNINDENT
 .UNINDENT
 .sp
+\fBJSON output\fP
+.sp
+With \fB\-\-json\fP, the same information is printed as a single JSON document on stdout, for use by scripts, CI jobs, editors and other tools.
+Unlike the tree\-shaped output, whose formatting may change between releases, the JSON output is a stable interface:
+fields are never removed or renamed, and their meaning never changes, without a bump of \fBschema_version\fP\&.
+New fields can be added at any time, so consumers should ignore the fields they don\(aqt know.
+Likewise, consumers should be prepared for new values of the enum\-like strings listed below.
+.sp
+The document is always plain ASCII, never contains colors (\fB\-\-color\fP is ignored), and is printed only on success;
+errors, as well as warnings, are written to stderr.
+The command never asks any questions, and the warning about yellow edges is not printed.
+The exit code does not depend on the state of the branches, it is non\-zero only when the status could not be determined (for example, if the branch layout file is empty).
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+{
+  \(dqschema_version\(dq: 1,
+  \(dqsquash_merge_detection\(dq: \(dqsimple\(dq,
+  \(dqroots\(dq: [\(dqmaster\(dq],
+  \(dqhead\(dq: {\(dqbranch\(dq: \(dqfeature\(dq, \(dqdetached\(dq: false},
+  \(dqongoing_operation\(dq: {
+    \(dqrebasing_branch\(dq: null, \(dqbisecting_branch\(dq: null,
+    \(dqam\(dq: false, \(dqcherry_pick\(dq: false, \(dqmerge\(dq: false, \(dqrevert\(dq: false
+  },
+  \(dqbranches\(dq: [
+    {
+      \(dqname\(dq: \(dqfeature\(dq,
+      \(dqparent\(dq: \(dqmaster\(dq,
+      \(dqchildren\(dq: [],
+      \(dqis_current\(dq: true,
+      \(dqsync_to_parent\(dq: \(dqin_sync\(dq,
+      \(dqfork_point\(dq: {\(dqhash\(dq: \(dq3f2a9c0...\(dq, \(dqoverridden\(dq: false, \(dqinferred_from\(dq: [\(dqmaster\(dq]},
+      \(dqsync_to_remote\(dq: {\(dqstatus\(dq: \(dqahead\(dq, \(dqremote\(dq: \(dqorigin\(dq},
+      \(dqannotation\(dq: {
+        \(dqtext\(dq: \(dqPR #12\(dq,
+        \(dqqualifiers\(dq: {\(dqrebase\(dq: true, \(dqpush\(dq: false, \(dqslide_out\(dq: true, \(dqupdate_merge\(dq: false}
+      },
+      \(dqhook_output\(dq: null,
+      \(dqcommits\(dq: null
+    }
+  ]
+}
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+(The example is abbreviated: \fBbranches\fP lists every branch, including the root \fBmaster\fP, in the order in which they appear in the branch layout file.)
+.sp
+Top\-level fields:
+.INDENT 0.0
+.IP \(bu 2
+\fBschema_version\fP is an integer, currently \fB1\fP\&.
+.IP \(bu 2
+\fBsquash_merge_detection\fP is the detection mode used to tell if a branch is \fBmerged\fP (see \fB\-\-squash\-merge\-detection\fP): \fBnone\fP, \fBsimple\fP or \fBexact\fP\&.
+.IP \(bu 2
+\fBroots\fP lists the root branches, in the order of the branch layout file.
+.IP \(bu 2
+\fBhead.branch\fP is the currently checked out branch, or \fBnull\fP if HEAD is detached (which also happens during a rebase).
+It might be a branch that isn\(aqt listed in the branch layout file.
+\fBhead.detached\fP is \fBtrue\fP iff \fBhead.branch\fP is \fBnull\fP\&.
+.IP \(bu 2
+\fBongoing_operation\fP tells which Git operations are in progress:
+\fBrebasing_branch\fP and \fBbisecting_branch\fP are branch names or \fBnull\fP,
+while \fBam\fP, \fBcherry_pick\fP, \fBmerge\fP and \fBrevert\fP are booleans.
+.IP \(bu 2
+\fBbranches\fP lists all branches from the branch layout file; the parents always come before their children, as in the tree\-shaped output.
+.UNINDENT
+.sp
+Fields of each element of \fBbranches\fP:
+.INDENT 0.0
+.IP \(bu 2
+\fBname\fP, \fBparent\fP (\fBnull\fP for roots) and \fBchildren\fP (in the order of the branch layout file) are enough to reconstruct the entire tree.
+.IP \(bu 2
+\fBis_current\fP is \fBtrue\fP iff the branch is equal to \fBhead.branch\fP\&.
+.IP \(bu 2
+\fBsync_to_parent\fP is \fBnull\fP for roots, and otherwise one of the following:
+.INDENT 2.0
+.IP \(bu 2
+\fBin_sync\fP (green edge),
+.IP \(bu 2
+\fBin_sync_but_fork_point_off\fP (yellow edge),
+.IP \(bu 2
+\fBout_of_sync\fP (red edge),
+.IP \(bu 2
+\fBmerged\fP (gray edge).
+.UNINDENT
+.IP \(bu 2
+\fBfork_point\fP is \fBnull\fP for roots (and when no fork point can be determined), and otherwise an object with the following fields:
+\fBhash\fP (the full hash of the fork point commit),
+\fBoverridden\fP (\fBtrue\fP if the fork point has been overridden, see fork\-point),
+\fBinferred_from\fP (the branches whose unique history the fork point seems to belong to, empty if overridden or if the fork point fell back to the parent or to the common ancestor).
+.IP \(bu 2
+\fBsync_to_remote.status\fP is one of:
+.INDENT 2.0
+.IP \(bu 2
+\fBno_remotes\fP (the repository has no remotes),
+.IP \(bu 2
+\fBuntracked\fP (no remote counterpart),
+.IP \(bu 2
+\fBin_sync\fP,
+.IP \(bu 2
+\fBbehind\fP,
+.IP \(bu 2
+\fBahead\fP,
+.IP \(bu 2
+\fBdiverged_and_older\fP (diverged from the remote counterpart, and older than it),
+.IP \(bu 2
+\fBdiverged_and_newer\fP (diverged from the remote counterpart, and newer than it).
+.UNINDENT
+.sp
+\fBsync_to_remote.remote\fP is the name of the remote, or \fBnull\fP for \fBno_remotes\fP and \fBuntracked\fP\&.
+.IP \(bu 2
+\fBannotation.text\fP is the annotation without the qualifiers (empty if there is none; any pull request or merge request number is a part of this text),
+and \fBannotation.qualifiers\fP has the boolean fields \fBrebase\fP, \fBpush\fP and \fBslide_out\fP (\fBfalse\fP for \fBrebase=no\fP, \fBpush=no\fP and \fBslide\-out=no\fP respectively),
+and \fBupdate_merge\fP (\fBtrue\fP for \fBupdate=merge\fP).
+.IP \(bu 2
+\fBhook_output\fP is the output of \fBmachete\-status\-branch\fP hook (see help for hooks), or \fBnull\fP if there is none.
+The hook is always run with \fBASCII_ONLY=true\fP\&.
+.IP \(bu 2
+\fBcommits\fP is \fBnull\fP for roots and unless \fB\-l/\-\-list\-commits\fP or \fB\-L/\-\-list\-commits\-with\-hashes\fP is passed.
+Otherwise, it is the list of commits that the tree\-shaped output shows for the branch, each with the fields \fBhash\fP, \fBshort_hash\fP, \fBsubject\fP and \fBis_fork_point\fP\&.
+Hashes are always included, so \fB\-L\fP is equivalent to \fB\-l\fP in this mode.
+.UNINDENT
+.sp
+If a branch from the branch layout file doesn\(aqt exist locally, it is slid out of the layout file, as in the tree\-shaped output, but without asking.
+.sp
 \fBOptions\fP
 .INDENT 0.0
 .TP
 .BI \-\-color\fB= WHEN
 Colorize the output; WHEN can be \fBalways\fP, \fBauto\fP (default: colorize only if stdout is a terminal), or \fBnever\fP\&.
+.TP
+.B  \-\-json
+Print the status as a JSON document instead of the tree; see the above paragraph on JSON output for details.
 .TP
 .B  \-l\fP,\fB  \-\-list\-commits
 Additionally list the commits introduced on each branch.

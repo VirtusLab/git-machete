@@ -40,7 +40,7 @@ If the repo has no `.git/machete` file yet (check with `git machete file && test
 
 4. **Some commands prompt and have no `-y` to suppress it - avoid or work around them**:
    - `git machete update` - prompts only if the current branch is missing from the layout. **Workaround**: `git machete add -y` first, then `git machete update`.
-   - `git machete status` - prompts to slide out stale branches when stdout is a tty. **Workaround**: pipe through `| cat` or redirect, or use `git machete status --color=never > /tmp/status.txt`.
+   - `git machete status` - prompts to slide out stale branches when stdout is a tty. **Workaround**: use `git machete status --json` (which never prompts), or pipe through `| cat` or redirect, or use `git machete status --color=never > /tmp/status.txt`.
    - `git machete slide-out --delete ...` - prompts once per branch and the prompt can't be silenced. **Workaround**: run plain `git machete slide-out <branch>...` first, then `git branch -D <branch>...` yourself (or skip the `--delete` entirely). Plain `slide-out` (and `slide-out --removed-from-remote`) is non-interactive.
    - `git machete go` *without* a direction - opens an interactive single-keystroke picker. **Never invoke this form from an agent.** Use `git machete go <direction>` (`up`/`down`/`prev`/`next`/`root`/`first`/`last`) instead, which is non-interactive (but may still prompt if `down` is ambiguous - prefer `git machete show down | head -1` for scripted child discovery).
    - `git machete edit` - opens `$EDITOR`. **Never invoke this form from an agent.** Use the dedicated subcommands from rule 1, or hand-edit `.git/machete` for the cases that have no subcommand.
@@ -52,8 +52,9 @@ If the repo has no `.git/machete` file yet (check with `git machete file && test
    - `git machete list <category> [<branch>]` - newline-separated branch names; categories: `managed`, `addable`, `childless`, `slidable`, `slidable-after <branch>`, `unmanaged`, `with-overridden-fork-point`
    - `git machete show <direction> [<branch>]` - newline-separated branch names for the given direction
    - `git machete version` - prints `git-machete version X.Y.Z`
+   - `git machete status --json [-l]` - one JSON document with the whole branch tree and the state of every branch (sync to parent, sync to remote, fork point, annotation with qualifiers, current branch, ongoing git operation); never prompts and never uses colors. Versioned via its `schema_version` field; see `git machete help status` for the field reference. **Prefer it over scraping the tree output.**
 
-   All other commands' stdout/stderr formatting may change between minor versions, including `status`.
+   All other commands' stdout/stderr formatting may change between minor versions, including the tree-shaped output of `status` (i.e., `status` without `--json`).
 
 6. **To open a PR/MR, use `git machete github create-pr -y` (or `gitlab create-mr -y`), not raw `gh pr create` / `glab mr create`.**
    The machete subcommand does three things the hosting CLI doesn't:
@@ -65,7 +66,7 @@ If the repo has no `.git/machete` file yet (check with `git machete file && test
 
 7. **Resolve yellow edges before running `update`/`traverse`.** A yellow edge means a child branch is a descendant of its parent *but* git-machete's inferred fork point lies somewhere earlier than the parent tip - usually because the branch was rebased over commits from another branch, or its real parent is a different managed branch. In ASCII-only output the edge marker is `?-` (e.g. `?-feature-x`); with colour it's yellow. **Do not run `git machete update` / `git machete traverse` blindly in this state** - a rebase from the inferred fork point will pull extra commits onto the branch.
 
-   Instead, run `git machete status --list-commits --color=never | cat` (which prints the relevant suggestion under the tree) and present the options to the user. The three resolutions, in roughly the order to consider them, are:
+   Instead, run `git machete status --list-commits --color=never | cat` (which prints the relevant suggestion under the tree; `git machete status --json` reports the same edges as `sync_to_parent: "in_sync_but_fork_point_off"`) and present the options to the user. The three resolutions, in roughly the order to consider them, are:
    - `git machete fork-point <branch> --override-to-parent` - accept the parent branch tip as the fork point (use when the branch was rebased and the inferred fork point is stale).
    - `git machete update` (rebase) - only after confirming the inferred fork point really is correct and the extra commits should be re-applied.
    - Reattach the branch under a different parent (e.g. hand-edit `.git/machete` as in rule 1) - use when the layout is wrong and the branch's real parent is a different managed branch.
@@ -98,7 +99,7 @@ Commands absent from every row (`completion`, `diff`, `help`, `log`, plus the pl
 
 [3]: `slide-out` only reads stdin under `--delete` (one yes/no per branch). `slide-out` and `slide-out --removed-from-remote` without `--delete` are non-interactive.
 
-[4]: `status` reads stdin only when stdout is a tty and the layout references branches that no longer exist in the repo. Redirected/non-tty runs (`| cat`, `> file`) skip the prompt entirely. CI runs are safe.
+[4]: `status` reads stdin only when stdout is a tty and the layout references branches that no longer exist in the repo. Redirected/non-tty runs (`| cat`, `> file`) skip the prompt entirely, and so does `status --json`. CI runs are safe.
 
 [5]: `edit` doesn't itself write the layout file; it just opens `$GIT_MACHETE_EDITOR`/`$GIT_EDITOR` on it and any change is done by the editor. Never run this form from an agent.
 
