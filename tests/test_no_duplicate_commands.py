@@ -116,7 +116,7 @@ class TestNoDuplicateCommands(BaseTest):
         branch_rev_parses = [
             cmd for cmd in commands
             if cmd.startswith("git -c log.showSignature=false rev-parse --verify --quiet ") and
-            any(branch + "^{commit}" in cmd for branch in ("master", "develop", "feature"))
+            any(f"{branch}^{{commit}}" in cmd for branch in ("master", "develop", "feature"))
         ]
         assert not branch_rev_parses, (
             "`status` resolved local branches with `git rev-parse` although their hashes "
