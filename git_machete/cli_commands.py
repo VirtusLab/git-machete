@@ -461,6 +461,7 @@ COMMANDS: Tuple[CommandSpec, ...] = (
         aliases=("s",),
         options=(
             OptSpec(long="color", takes_value=True),
+            OptSpec(long="json"),
             OptSpec(short="l", long="list-commits"),
             OptSpec(short="L", long="list-commits-with-hashes"),
             OptSpec(long="no-detect-squash-merges"),

@@ -2,6 +2,7 @@
 
 ## New in git-machete 3.46.2
 
+- added: `git machete status --json` prints the branch tree and the state of every branch as a stable, machine-readable JSON document (suggested by @asford, contributed by @falc0n007)
 - fixed: annotation branch qualifiers (such as `push=no` or `rebase=no`) now require whitespace separation from surrounding characters,
   preventing lookalikes like `push=no-frills` from being wrongly detected as qualifiers
 

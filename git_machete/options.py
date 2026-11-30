@@ -22,6 +22,7 @@ class CommandLineOptions:
         self.opt_fork_point: Optional[AnyRevision] = None
         self.opt_ignore_if_missing: bool = False
         self.opt_inferred: bool = False
+        self.opt_json: bool = False
         self.opt_list_commits: bool = False
         self.opt_list_commits_with_hashes: bool = False
         self.opt_mine: bool = False

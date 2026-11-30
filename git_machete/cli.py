@@ -86,6 +86,8 @@ def _populate_cli_options(
             cli_opts.opt_ignore_if_missing = True
         elif key == "inferred":
             cli_opts.opt_inferred = True
+        elif key == "json":
+            cli_opts.opt_json = True
         elif key == "list-commits":
             cli_opts.opt_list_commits = True
         elif key == "list-commits-with-hashes":
@@ -476,14 +478,16 @@ def launch_internal(orig_args: List[str]) -> None:
         elif cmd == "squash":
             SquashMacheteClient().squash(opt_fork_point=cli_opts.opt_fork_point)
         elif cmd in {"status", alias_by_command["status"]}:
+            # With `--json`, never prompt: the question would be written to stdout, next to the JSON document.
             status_client = StatusMacheteClient(
-                interactively_slide_out_invalid_branches=terminal.is_stdout_a_tty())
+                interactively_slide_out_invalid_branches=terminal.is_stdout_a_tty() and not cli_opts.opt_json)
             status_client.expect_at_least_one_managed_branch()
             status_client.status(
-                warn_when_branch_in_sync_but_fork_point_off=True,
+                warn_when_branch_in_sync_but_fork_point_off=not cli_opts.opt_json,
                 opt_list_commits=cli_opts.opt_list_commits,
                 opt_list_commits_with_hashes=cli_opts.opt_list_commits_with_hashes,
-                opt_squash_merge_detection=cli_opts.opt_squash_merge_detection)
+                opt_squash_merge_detection=cli_opts.opt_squash_merge_detection,
+                opt_json=cli_opts.opt_json)
         elif cmd in {"traverse", alias_by_command["traverse"]}:
             opt_return_to = TraverseReturnTo.from_string(cli_opts.opt_return_to, "`--return-to` flag")
 

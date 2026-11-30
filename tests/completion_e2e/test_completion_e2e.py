@@ -162,7 +162,7 @@ test_cases: Dict[str, str] = {
     "git machete rename --branch=":
         "allow-ownership-link build-chain call-ws develop hotfix/add-trigger master",
     "git machete s -":
-        "-L --color --debug -h --help -l --list-commits --list-commits-with-hashes "
+        "-L --color --debug -h --help --json -l --list-commits --list-commits-with-hashes "
         "--no-detect-squash-merges --squash-merge-detection -v --verbose",
     "git machete show ":
         "current down first last next prev root up",
@@ -218,7 +218,7 @@ test_cases: Dict[str, str] = {
     "git machete squash --fork-point=":
         "HEAD allow-ownership-link build-chain call-ws develop drop-constraint hotfix/add-trigger master",
     "git machete status -":
-        "-L --color --debug -h --help -l --list-commits --list-commits-with-hashes "
+        "-L --color --debug -h --help --json -l --list-commits --list-commits-with-hashes "
         "--no-detect-squash-merges --squash-merge-detection -v --verbose",
     "git machete status --color ":
         "always auto never",
