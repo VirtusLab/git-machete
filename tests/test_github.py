@@ -5,11 +5,13 @@ import textwrap
 from contextlib import contextmanager
 from typing import Iterator
 
+import pytest
 from pytest_mock import MockerFixture
 
 from git_machete.code_hosting import OrganizationAndRepository
 from git_machete.git import LocalBranchShortName
 from git_machete.github import GitHubApi, GitHubToken
+from git_machete.utils.exceptions import CodeHostingNotFoundException, MacheteException
 from tests.base_test import BaseTest
 from tests.cli_runner import assert_failure, assert_success, launch_command, rewrite_branch_layout_file
 from tests.git_repository import (add_remote, check_out, commit, create_repo, create_repo_with_remote, delete_branch, new_branch, push,
@@ -165,6 +167,25 @@ class TestGitHub(BaseTest):
             "and allows for access to GET https://403.example.org/api/v3/user.\n"
             "You can also use a different token provider - see git machete help github for details.")
         assert_failure(['github', 'checkout-prs', '--all'], expected_error_message)
+
+    def test_github_404_raises_code_hosting_not_found_exception(self, mocker: MockerFixture) -> None:
+        self.patch_symbol(mocker, 'git_machete.github.GitHubToken.for_domain', mock_github_token_for_domain_none)
+        self.patch_symbol(mocker, 'urllib.request.urlopen', mock_urlopen(MockGitHubAPIState.with_prs()))
+        api = GitHubApi(domain='github.com', organization='example-org', repository='example-repo')
+
+        with pytest.raises(CodeHostingNotFoundException) as exc_info:
+            api._GitHubApi__fire_github_api_request('GET', '/repos/example-org/example-repo/pulls/999')  # type: ignore[attr-defined]  # noqa: E501
+        assert isinstance(exc_info.value, MacheteException)
+        assert type(exc_info.value) is CodeHostingNotFoundException
+        assert str(exc_info.value) == (
+            "GET https://api.github.com/repos/example-org/example-repo/pulls/999 request ended up in 404 response from GitHub. "
+            "A valid GitHub API token is required.\n"
+            "Provide a GitHub API token with repo access via one of the: \n"
+            "    1. GITHUB_TOKEN environment variable\n"
+            "    2. Content of the ~/.github-token file\n"
+            "    3. Current auth token from the gh GitHub CLI\n"
+            "    4. Current auth token from the hub GitHub CLI\n"
+            " Visit https://github.com/settings/tokens to generate a new one.")
 
     @staticmethod
     def github_api_state_for_test_github_enterprise_domain() -> MockGitHubAPIState:
