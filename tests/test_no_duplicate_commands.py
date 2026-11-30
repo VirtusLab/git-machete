@@ -89,3 +89,35 @@ class TestNoDuplicateCommands(BaseTest):
             "\n".join(
                 f"  {count}x (cap: {MAX_ALLOWED_INVOCATIONS.get(cmd, 1)}x): {cmd}"
                 for cmd, count in over_cap.items()))
+
+    def test_status_does_not_resolve_local_branches_already_loaded(self) -> None:
+        # `git for-each-ref refs/heads` already gives the commit hash of every local branch,
+        # so `status` should not need a separate `git rev-parse` per branch on top of that.
+        create_repo()
+        commit("Initial commit on master.")
+        new_branch("develop")
+        commit("Commit on develop.")
+        new_branch("feature")
+        commit("Commit on feature.")
+
+        rewrite_branch_layout_file(
+            """
+            master
+            \tdevelop
+            \t\tfeature
+            """
+        )
+
+        output = launch_command("status", "--verbose")
+
+        commands = _extract_verbose_commands(output)
+        assert commands, f"No verbose command lines were captured. Raw output was:\n{output}"
+
+        branch_rev_parses = [
+            cmd for cmd in commands
+            if cmd.startswith("git -c log.showSignature=false rev-parse --verify --quiet ") and
+            any(branch + "^{commit}" in cmd for branch in ("master", "develop", "feature"))
+        ]
+        assert not branch_rev_parses, (
+            "`status` resolved local branches with `git rev-parse` although their hashes "
+            "were already loaded via `git for-each-ref`:\n" + "\n".join(branch_rev_parses))
