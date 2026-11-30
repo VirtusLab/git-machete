@@ -13,7 +13,7 @@ from git_machete.code_hosting import (CodeHostingApi, CodeHostingGitConfigKeys, 
 from git_machete.git import LocalBranchShortName
 from git_machete.utils.cmd import popen_cmd
 from git_machete.utils.debug_log import compact_dict, debug
-from git_machete.utils.exceptions import MacheteException, UnexpectedMacheteException
+from git_machete.utils.exceptions import CodeHostingNotFoundException, MacheteException, UnexpectedMacheteException
 from git_machete.utils.fs import slurp_file
 from git_machete.utils.markup import warn
 from git_machete.utils.paths import AbsPath
@@ -236,8 +236,7 @@ class GitHubApi(CodeHostingApi):
                                      'Provide a GitHub API token with `repo` access.\n'
                                      f'Visit `https://{self.domain}/settings/tokens` to generate a new one.\n' + last_line)
             elif err.code == http.HTTPStatus.NOT_FOUND:
-                # TODO (#164): make a dedicated exception here
-                raise MacheteException(
+                raise CodeHostingNotFoundException(
                     f'`{method} {url}` request ended up in 404 response from GitHub. A valid GitHub API token is required.\n'
                     f'Provide a GitHub API token with `repo` access via one of the: {GITHUB_API_SPEC.token_providers_message} '
                     f'Visit `https://{self.domain}/settings/tokens` to generate a new one.')

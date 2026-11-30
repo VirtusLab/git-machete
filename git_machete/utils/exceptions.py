@@ -38,6 +38,10 @@ class MacheteException(Exception):
         return str(self.msg)
 
 
+class CodeHostingNotFoundException(MacheteException):
+    """Raised when a GitHub/GitLab API request ends up in 404 response."""
+
+
 class UnexpectedMacheteException(MacheteException):
     def __init__(self, msg: str) -> None:  # pragma: no cover
         super().__init__(f"{msg}\n\nConsider posting an issue at `{NEW_ISSUE_LINK}`")

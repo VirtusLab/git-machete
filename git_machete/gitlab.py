@@ -15,7 +15,7 @@ from git_machete.git import LocalBranchShortName
 from git_machete.utils.cmd import popen_cmd
 from git_machete.utils.collections import map_truthy_only
 from git_machete.utils.debug_log import compact_dict, debug
-from git_machete.utils.exceptions import MacheteException, UnexpectedMacheteException
+from git_machete.utils.exceptions import CodeHostingNotFoundException, MacheteException, UnexpectedMacheteException
 from git_machete.utils.fs import slurp_file
 from git_machete.utils.paths import AbsPath
 
@@ -170,8 +170,7 @@ class GitLabApi(CodeHostingApi):
                                      f'Visit `https://{self.domain}/-/user_settings/personal_access_tokens` '
                                      'to generate a new one.\n' + last_line)
             elif err.code == http.HTTPStatus.NOT_FOUND:
-                # TODO (#164): make a dedicated exception here
-                raise MacheteException(
+                raise CodeHostingNotFoundException(
                     f'`{method} {url}` request ended up in 404 response from GitLab. A valid GitLab API token is required.\n'
                     f'Provide a GitLab API token with `api` access via one of the: {GITLAB_API_SPEC.token_providers_message} '
                     f'Visit `https://{self.domain}/-/user_settings/personal_access_tokens` to generate a new one.')
