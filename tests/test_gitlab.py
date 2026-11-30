@@ -4,10 +4,12 @@ import textwrap
 from contextlib import contextmanager
 from typing import Iterator
 
+import pytest
 from pytest_mock import MockerFixture
 
 from git_machete.code_hosting import OrganizationAndRepository
 from git_machete.gitlab import GitLabApi, GitLabToken
+from git_machete.utils.exceptions import CodeHostingNotFoundException, MacheteException
 from tests.base_test import BaseTest
 from tests.cli_runner import assert_failure, assert_success, launch_command, rewrite_branch_layout_file
 from tests.git_repository import (add_remote, check_out, commit, create_repo, create_repo_with_remote, delete_branch, new_branch, push,
@@ -48,6 +50,25 @@ class TestGitLab(BaseTest):
             assert org_and_repo.repository == repository
 
     MR_COUNT_FOR_TEST_GITLAB_API_PAGINATION = 12
+
+    def test_gitlab_404_raises_code_hosting_not_found_exception(self, mocker: MockerFixture) -> None:
+        self.patch_symbol(mocker, 'git_machete.gitlab.GitLabToken.for_domain', mock_gitlab_token_for_domain_none)
+        self.patch_symbol(mocker, 'urllib.request.urlopen', mock_urlopen(MockGitLabAPIState.with_mrs()))
+        api = GitLabApi(domain='gitlab.com', organization='example-org', repository='example-repo')
+
+        with pytest.raises(CodeHostingNotFoundException) as exc_info:
+            api._GitLabApi__fire_gitlab_api_request('GET', '/projects/example-org%2Fexample-repo/merge_requests/999')  # type: ignore[attr-defined]  # noqa: E501
+        assert isinstance(exc_info.value, MacheteException)
+        assert type(exc_info.value) is CodeHostingNotFoundException
+        assert str(exc_info.value) == (
+            "GET https://gitlab.com/api/v4/projects/example-org%2Fexample-repo/merge_requests/999 "
+            "request ended up in 404 response from GitLab. "
+            "A valid GitLab API token is required.\n"
+            "Provide a GitLab API token with api access via one of the: \n"
+            "    1. GITLAB_TOKEN environment variable\n"
+            "    2. Content of the ~/.gitlab-token file\n"
+            "    3. Current auth token from the glab GitLab CLI\n"
+            " Visit https://gitlab.com/-/user_settings/personal_access_tokens to generate a new one.")
 
     @staticmethod
     def gitlab_api_state_for_test_gitlab_api_pagination() -> MockGitLabAPIState:
