@@ -71,7 +71,8 @@ class TestGitLab(BaseTest):
         assert isinstance(exc_info.value, MacheteException)
         assert type(exc_info.value) is CodeHostingNotFoundException
         assert str(exc_info.value) == (
-            "GET https://gitlab.com/api/v4/projects/example-org%2Fexample-repo/merge_requests/999 request ended up in 404 response from GitLab. "
+            "GET https://gitlab.com/api/v4/projects/example-org%2Fexample-repo/merge_requests/999 "
+            "request ended up in 404 response from GitLab. "
             "A valid GitLab API token is required.\n"
             "Provide a GitLab API token with api access via one of the: \n"
             "    1. GITLAB_TOKEN environment variable\n"
