@@ -5,8 +5,9 @@
 - improved: when the repository has more than one remote, the "Checking for open PRs/MRs..." message now names the GitHub/GitLab organization and repository that is queried
 - fixed: annotation branch qualifiers (such as `push=no` or `rebase=no`) now require whitespace separation from surrounding characters,
   preventing lookalikes like `push=no-frills` from being wrongly detected as qualifiers
-- fixed: remote URLs with a trailing slash or an explicit port in the `ssh://` form are now recognized as GitHub/GitLab remotes
-- improved: `git machete status` (and other commands that resolve managed branches) no longer runs a separate `git rev-parse` for each local branch, whose hash is already known from `git for-each-ref`
+- fixed: remote URLs with a trailing slash or an explicit port in the `ssh://` form are now recognized as GitHub/GitLab remotes (contributed by @imsurya26)
+- fixed: green edge (and thus `git machete advance`) no longer applies when the parent branch was rewound past the child's fork point (reported by @rgoya, contributed by @Gorkem-Taha)
+- improved: performance of `git machete status` (and other commands) in repositories with many branches (contributed by @Dio77799)
 
 ## New in git-machete 3.46.1
 
