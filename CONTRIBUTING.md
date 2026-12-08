@@ -121,9 +121,11 @@ This tool is [semantically versioned](https://semver.org) with respect to all of
 * format of its specific files (like `.git/machete` but also e.g. `.git/info/description` and `~/.github-token`)
 * hooks and their command-line interface
 * output format of [plumbing commands](skills/git-machete/SKILL.md#hard-rules---read-first)
+* output format of `git machete status --json` (see [`schema_version`](docs/source/cli/status.rst))
 * accepted environment variables
 
-Output format of any [non-plumbing command](skills/git-machete/SKILL.md#hard-rules---read-first) can change in a non-backward-compatible manner even between patch-level updates.
+Output format of any [non-plumbing command](skills/git-machete/SKILL.md#hard-rules---read-first) (including the tree-shaped output of `git machete status`)
+can change in a non-backward-compatible manner even between patch-level updates.
 
 
 ## CI Docker setup reference

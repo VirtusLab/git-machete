@@ -1,11 +1,12 @@
 """Status command: display branch tree and sync state."""
 
 import io
+import json
 import os
 import sys
-from typing import Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
-from git_machete.annotation import Annotation
+from git_machete.annotation import Annotation, Qualifiers
 from git_machete.client.base import MacheteClient, SyncToParentStatus
 from git_machete.client.state import ManagedBranchName
 from git_machete.config import SquashMergeDetection
@@ -18,6 +19,8 @@ from git_machete.utils.exceptions import MacheteException
 from git_machete.utils.markup import escape_markup, print_fmt, warn
 from git_machete.utils.paths import Path, strip_longest_common_path_prefix
 
+STATUS_JSON_SCHEMA_VERSION = 1
+
 
 class StatusFlags(NamedTuple):
     """Options and display flags for status output."""
@@ -26,6 +29,8 @@ class StatusFlags(NamedTuple):
     opt_list_commits: bool
     opt_list_commits_with_hashes: bool
     opt_squash_merge_detection: SquashMergeDetection
+    # Fork points are otherwise only computed for `--list-commits`; the JSON output reports them for every non-root branch.
+    opt_include_fork_points: bool = False
 
 
 class StatusOngoingOperation(NamedTuple):
@@ -40,15 +45,37 @@ class StatusOngoingOperation(NamedTuple):
     is_revert_in_progress: bool
 
 
+class StatusForkPoint(NamedTuple):
+    """Fork point of a non-root branch, as used for classifying its edge to the parent."""
+
+    hash: FullCommitHash
+    # An override is configured for the branch and was used instead of inferring the fork point from reflogs.
+    overridden: bool
+    # Local or remote branches whose unique history the fork point seems to belong to (empty when overridden); in no particular order.
+    inferred_from: List[str]
+
+
+class StatusCommit(NamedTuple):
+    """A commit listed under a branch with `--list-commits`."""
+
+    entry: GitLogEntry
+    is_fork_point: bool
+
+
 class StatusBranch(NamedTuple):
     """Per-branch data for status output (tree structure, sync state, commits, annotations)."""
 
     parent: Optional[ManagedBranchName]
     children: List[ManagedBranchName]
     sync_to_parent_status: SyncToParentStatus
-    commits: List[Tuple[GitLogEntry, str]]
-    sync_status: str
-    hook_output: str
+    # `None` unless computed (see `StatusFlags.opt_list_commits` and `opt_include_fork_points`), or when no fork point can be determined.
+    fork_point: Optional[StatusForkPoint]
+    commits: List[StatusCommit]
+    sync_to_remote_status: SyncToRemoteStatus
+    # `None` for `NO_REMOTES` and `UNTRACKED`.
+    remote: Optional[str]
+    # Single-line, unescaped output of the `machete-status-branch` hook; `None` if the hook did not run or failed.
+    hook_output: Optional[str]
     annotation: Optional[Annotation]
     worktree_label: Optional[str]
 
@@ -139,7 +166,9 @@ class StatusMacheteClient(MacheteClient):
                 write_line_prefix(branch, next_sibling_of_ancestor, "<vbar/>")
                 out.write("\n")
                 line_index += 1
-                for commit, fp_suffix in b.commits:
+                for status_commit in b.commits:
+                    commit = status_commit.entry
+                    fp_suffix = StatusMacheteClient._fork_point_suffix(data.flags, b, commit) if status_commit.is_fork_point else ''
                     write_line_prefix(branch, next_sibling_of_ancestor, "<vbar/>")
                     subj = escape_markup(commit.subject)
                     out.write(
@@ -197,10 +226,134 @@ class StatusMacheteClient(MacheteClient):
                 current_part = f"<reverse>{current}</reverse>"
             else:
                 current_part = current
-            out.write(f"{current_part}{anno}{worktree_part}{b.sync_status}{b.hook_output}\n")
+            sync_status = StatusMacheteClient._sync_to_remote_suffix(b.sync_to_remote_status, b.remote)
+            hook_output = "" if b.hook_output is None else "  " + escape_markup(b.hook_output)
+            out.write(f"{current_part}{anno}{worktree_part}{sync_status}{hook_output}\n")
             line_index += 1
 
         return StatusFormatOutput(result=out.getvalue(), line_for_branch=line_for_branch)
+
+    @staticmethod
+    def serialize_status_data(data: StatusData) -> str:
+        """Pure function: given StatusData, returns the JSON document printed by `status --json`.
+        The enum strings below are a public contract (see `docs/source/cli/status.rst`),
+        hence the explicit mappings rather than `Enum.name`."""
+
+        sync_to_parent_name: Dict[SyncToParentStatus, str] = {
+            SyncToParentStatus.IN_SYNC: "in_sync",
+            SyncToParentStatus.IN_SYNC_BUT_FORK_POINT_OFF: "in_sync_but_fork_point_off",
+            SyncToParentStatus.OUT_OF_SYNC: "out_of_sync",
+            SyncToParentStatus.MERGED_TO_PARENT: "merged",
+        }
+        sync_to_remote_name: Dict[SyncToRemoteStatus, str] = {
+            SyncToRemoteStatus.NO_REMOTES: "no_remotes",
+            SyncToRemoteStatus.UNTRACKED: "untracked",
+            SyncToRemoteStatus.IN_SYNC_WITH_REMOTE: "in_sync",
+            SyncToRemoteStatus.BEHIND_REMOTE: "behind",
+            SyncToRemoteStatus.AHEAD_OF_REMOTE: "ahead",
+            SyncToRemoteStatus.DIVERGED_FROM_AND_OLDER_THAN_REMOTE: "diverged_and_older",
+            SyncToRemoteStatus.DIVERGED_FROM_AND_NEWER_THAN_REMOTE: "diverged_and_newer",
+        }
+        squash_merge_detection_name: Dict[SquashMergeDetection, str] = {
+            SquashMergeDetection.NONE: "none",
+            SquashMergeDetection.SIMPLE: "simple",
+            SquashMergeDetection.EXACT: "exact",
+        }
+
+        op = data.ongoing_operation
+        head_branch = op.currently_checked_out_branch
+
+        branches: List[Dict[str, Any]] = []
+        for name in data.branches_in_display_order:
+            b = data.branches[name]
+            annotation = b.annotation if b.annotation is not None else Annotation("", Qualifiers())
+            fork_point: Optional[Dict[str, Any]] = None
+            if b.fork_point is not None:
+                fork_point = {
+                    "hash": str(b.fork_point.hash),
+                    "overridden": b.fork_point.overridden,
+                    "inferred_from": sorted(b.fork_point.inferred_from),
+                }
+            commits: Optional[List[Dict[str, Any]]] = None
+            if data.flags.opt_list_commits and b.parent is not None:
+                commits = [
+                    {
+                        "hash": str(c.entry.hash),
+                        "short_hash": str(c.entry.short_hash),
+                        "subject": c.entry.subject,
+                        "is_fork_point": c.is_fork_point,
+                    }
+                    for c in b.commits
+                ]
+            branches.append({
+                "name": str(name),
+                "parent": None if b.parent is None else str(b.parent),
+                "children": [str(child) for child in b.children],
+                "is_current": name == head_branch,
+                "sync_to_parent": None if b.parent is None else sync_to_parent_name[b.sync_to_parent_status],
+                "fork_point": fork_point,
+                "sync_to_remote": {"status": sync_to_remote_name[b.sync_to_remote_status], "remote": b.remote},
+                "annotation": {
+                    "text": annotation.text_without_qualifiers,
+                    "qualifiers": {
+                        "rebase": annotation.qualifiers.rebase,
+                        "push": annotation.qualifiers.push,
+                        "slide_out": annotation.qualifiers.slide_out,
+                        "update_merge": annotation.qualifiers.update_with_merge,
+                    },
+                },
+                "hook_output": b.hook_output or None,
+                "commits": commits,
+            })
+
+        document: Dict[str, Any] = {
+            "schema_version": STATUS_JSON_SCHEMA_VERSION,
+            "squash_merge_detection": squash_merge_detection_name[data.flags.opt_squash_merge_detection],
+            "roots": [str(root) for root in data.roots],
+            "head": {"branch": None if head_branch is None else str(head_branch), "detached": head_branch is None},
+            "ongoing_operation": {
+                "rebasing_branch": None if op.currently_rebased_branch is None else str(op.currently_rebased_branch),
+                "bisecting_branch": None if op.currently_bisected_branch is None else str(op.currently_bisected_branch),
+                "am": op.is_am_in_progress,
+                "cherry_pick": op.is_cherry_pick_in_progress,
+                "merge": op.is_merge_in_progress,
+                "revert": op.is_revert_in_progress,
+            },
+            "branches": branches,
+        }
+        return json.dumps(document, indent=2, ensure_ascii=True)
+
+    @staticmethod
+    def _sync_to_remote_suffix(status: SyncToRemoteStatus, remote: Optional[str]) -> str:
+        return {
+            SyncToRemoteStatus.NO_REMOTES: "",
+            SyncToRemoteStatus.UNTRACKED: "<orange> (untracked)</orange>",
+            SyncToRemoteStatus.IN_SYNC_WITH_REMOTE: "",
+            SyncToRemoteStatus.BEHIND_REMOTE: f"<red> (behind <b>{remote}</b>)</red>",
+            SyncToRemoteStatus.AHEAD_OF_REMOTE: f"<red> (ahead of <b>{remote}</b>)</red>",
+            SyncToRemoteStatus.DIVERGED_FROM_AND_OLDER_THAN_REMOTE: f"<red> (diverged from & older than <b>{remote}</b>)</red>",
+            SyncToRemoteStatus.DIVERGED_FROM_AND_NEWER_THAN_REMOTE: f"<red> (diverged from <b>{remote}</b>)</red>",
+        }[status]
+
+    @staticmethod
+    def _fork_point_suffix(flags: StatusFlags, b: StatusBranch, commit: GitLogEntry) -> str:
+        """Markup shown after the commit that is the fork point of a green or yellow edge."""
+        assert b.fork_point is not None
+        is_fork_point_off = b.sync_to_parent_status == SyncToParentStatus.IN_SYNC_BUT_FORK_POINT_OFF
+        marker = '<red><rarrow/> fork point ???</red>' if is_fork_point_off else '<red><rarrow/> fork point</red>'
+        fp_branches_formatted = " and ".join(sorted(f"<u>{lb_or_rb}</u>" for lb_or_rb in b.fork_point.inferred_from))
+        if fp_branches_formatted:
+            # `???` already separates the marker from the prose; a colon would be redundant.
+            separator = '' if is_fork_point_off else ':'
+            commit_label = "this commit" if flags.opt_list_commits_with_hashes else f"commit {commit.short_hash}"
+            return (
+                f' {marker}{separator} {commit_label}'
+                f' seems to be a part of the unique history of {fp_branches_formatted}'
+            )
+        # Reaching the green-edge marker with no inferring branches
+        # means the fork point comes from an active override
+        # (a fallback-to-parent fork point equals the parent hash, so it never appears in `parent..branch`).
+        return f' {marker}: overridden'
 
     @staticmethod
     def _status_warning_message(data: StatusData) -> Optional[str]:
@@ -275,14 +428,27 @@ class StatusMacheteClient(MacheteClient):
         hook_path = self._git.get_hook_path("machete-status-branch")
         hook_executable = self._git.check_hook_executable(hook_path)
 
-        commits_by_branch: Dict[LocalBranchShortName, List[Tuple[GitLogEntry, str]]] = {}
+        fork_point_by_branch: Dict[LocalBranchShortName, StatusForkPoint] = {}
+        if flags.opt_list_commits or flags.opt_include_fork_points:
+            for branch in managed_branches:
+                if not self._state.has_parent(branch):
+                    continue
+                fork_point = fork_point_hash(branch)
+                if fork_point:
+                    inferred_from = [str(lb_or_rb) for lb, lb_or_rb in fork_point_branches_cached[branch]]
+                    fork_point_by_branch[branch] = StatusForkPoint(
+                        hash=fork_point,
+                        overridden=not inferred_from and self.has_any_fork_point_override_config(branch),
+                        inferred_from=inferred_from)
+
+        commits_by_branch: Dict[LocalBranchShortName, List[StatusCommit]] = {}
         if flags.opt_list_commits:
             for branch in managed_branches:
                 if not self._state.has_parent(branch):
                     continue
                 fork_point = fork_point_hash(branch)
                 if not fork_point:
-                    commits: List[Tuple[GitLogEntry, str]] = []
+                    commits: List[StatusCommit] = []
                 elif sync_to_parent_status[branch] == SyncToParentStatus.MERGED_TO_PARENT:
                     commits = []
                 elif sync_to_parent_status[branch] == SyncToParentStatus.OUT_OF_SYNC:
@@ -291,62 +457,28 @@ class StatusMacheteClient(MacheteClient):
                     # (`fork_point..branch`, exclusive). The fork point itself is not shown, so no
                     # `-> fork point` marker is needed.
                     raw_commits = self._git.get_commits_between(fork_point, branch.full_name())
-                    commits = [(commit, '') for commit in raw_commits]
+                    commits = [StatusCommit(commit, is_fork_point=False) for commit in raw_commits]
                 else:
                     parent = self._state.get_parent(branch)
                     assert parent is not None
                     raw_commits = self._git.get_commits_between(parent.full_name(), branch.full_name())
-                    is_fork_point_off = \
-                        sync_to_parent_status[branch] == SyncToParentStatus.IN_SYNC_BUT_FORK_POINT_OFF
-                    commits = []
-                    for commit in raw_commits:
-                        if commit.hash != fork_point:
-                            fp_suffix = ''
-                        else:
-                            marker = '<red><rarrow/> fork point ???</red>' if is_fork_point_off else '<red><rarrow/> fork point</red>'
-                            fp_branches_formatted = " and ".join(
-                                sorted(f"<u>{lb_or_rb}</u>" for lb, lb_or_rb in fork_point_branches_cached[branch]))
-                            if fp_branches_formatted:
-                                # `???` already separates the marker from the prose; a colon would be redundant.
-                                separator = '' if is_fork_point_off else ':'
-                                commit_label = (
-                                    "this commit" if flags.opt_list_commits_with_hashes
-                                    else f"commit {commit.short_hash}"
-                                )
-                                fp_suffix = (
-                                    f' {marker}{separator} {commit_label}'
-                                    f' seems to be a part of the unique history of {fp_branches_formatted}'
-                                )
-                            else:
-                                # Reaching the green-edge marker with no inferring branches
-                                # means the fork point comes from an active override
-                                # (a fallback-to-parent fork point equals the parent hash, so it never appears in `parent..branch`).
-                                fp_suffix = f' {marker}: overridden'
-                        commits.append((commit, fp_suffix))
+                    commits = [StatusCommit(commit, is_fork_point=commit.hash == fork_point) for commit in raw_commits]
                 commits_by_branch[branch] = commits
 
-        sync_status_by_branch: Dict[LocalBranchShortName, str] = {}
-        hook_output_by_branch: Dict[LocalBranchShortName, str] = {}
+        sync_to_remote_by_branch: Dict[LocalBranchShortName, Tuple[SyncToRemoteStatus, Optional[str]]] = {}
+        hook_output_by_branch: Dict[LocalBranchShortName, Optional[str]] = {}
         for branch in managed_branches:
             s, remote = self._git.get_combined_remote_sync_status(branch)
-            sync_status_by_branch[branch] = {
-                SyncToRemoteStatus.NO_REMOTES: "",
-                SyncToRemoteStatus.UNTRACKED: "<orange> (untracked)</orange>",
-                SyncToRemoteStatus.IN_SYNC_WITH_REMOTE: "",
-                SyncToRemoteStatus.BEHIND_REMOTE: f"<red> (behind <b>{remote}</b>)</red>",
-                SyncToRemoteStatus.AHEAD_OF_REMOTE: f"<red> (ahead of <b>{remote}</b>)</red>",
-                SyncToRemoteStatus.DIVERGED_FROM_AND_OLDER_THAN_REMOTE: f"<red> (diverged from & older than <b>{remote}</b>)</red>",
-                SyncToRemoteStatus.DIVERGED_FROM_AND_NEWER_THAN_REMOTE: f"<red> (diverged from <b>{remote}</b>)</red>",
-            }[SyncToRemoteStatus(s)]
+            sync_to_remote_by_branch[branch] = (SyncToRemoteStatus(s), remote)
 
-            hook_output = ""
+            hook_output: Optional[str] = None
             if hook_executable:
                 debug(f"running machete-status-branch hook ({hook_path}) for branch {branch}")
                 hook_env = dict(os.environ, ASCII_ONLY=str(not markup.use_ansi_escapes_in_stdout).lower())
                 status_code, stdout, stderr = self._popen_hook(
                     hook_path, branch, cwd=self._git.get_current_worktree_root_dir(), env=hook_env)
                 if status_code == 0 and not stdout.isspace():
-                    hook_output = "  " + escape_markup(stdout.replace('\n', ' ').rstrip())
+                    hook_output = stdout.replace('\n', ' ').rstrip()
                 else:
                     debug(f"machete-status-branch hook ({hook_path}) for branch {branch} "
                           f"returned {status_code}; stdout: '{stdout}'; stderr: '{stderr}'")
@@ -360,8 +492,10 @@ class StatusMacheteClient(MacheteClient):
                 parent=self._state.get_parent(branch),
                 children=self.children_of(branch) or [],
                 sync_to_parent_status=sync_to_parent_status.get(branch, SyncToParentStatus.IN_SYNC),
+                fork_point=fork_point_by_branch.get(branch),
                 commits=commits_by_branch.get(branch, []),
-                sync_status=sync_status_by_branch[branch],
+                sync_to_remote_status=sync_to_remote_by_branch[branch][0],
+                remote=sync_to_remote_by_branch[branch][1],
                 hook_output=hook_output_by_branch[branch],
                 annotation=self._state.get_annotation(branch),
                 worktree_label=worktree_label_by_branch.get(branch),
@@ -389,7 +523,8 @@ class StatusMacheteClient(MacheteClient):
             warn_when_branch_in_sync_but_fork_point_off: bool,
             opt_list_commits: bool,
             opt_list_commits_with_hashes: bool,
-            opt_squash_merge_detection: Optional[SquashMergeDetection]
+            opt_squash_merge_detection: Optional[SquashMergeDetection],
+            opt_json: bool = False
     ) -> None:
         # CLI flag > `machete.squashMergeDetection` config key > built-in `SIMPLE` default - see `CommandLineOptions`.
         if opt_squash_merge_detection is None:
@@ -400,7 +535,13 @@ class StatusMacheteClient(MacheteClient):
             opt_list_commits=opt_list_commits,
             opt_list_commits_with_hashes=opt_list_commits_with_hashes,
             opt_squash_merge_detection=opt_squash_merge_detection,
+            opt_include_fork_points=opt_json,
         )
+        if opt_json:
+            # The JSON document never contains escape sequences, so let the `machete-status-branch` hook know that as well.
+            markup.use_ansi_escapes_in_stdout = False
+            print(self.serialize_status_data(self.compute_status_data(flags=flags)))
+            return
         data = self.compute_status_data(flags=flags)
         format_out = self.format_status_output(data)
         print_fmt(format_out.result, newline=False)
