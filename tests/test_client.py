@@ -10,6 +10,7 @@ from tests.cli_runner import launch_command, read_branch_layout_file, rewrite_br
 from tests.git_repository import (check_out, commit, create_repo, create_repo_with_remote, get_current_commit_hash, merge, new_branch, push,
                                   reset_to)
 from tests.mockers import fixed_author_and_committer_date_in_past
+from tests.shell import execute
 
 
 class TestClient(BaseTest):
@@ -44,6 +45,12 @@ class TestClient(BaseTest):
         check_out("master")
         new_branch('feature8')
         commit()
+        check_out("master")
+        new_branch('feature9')
+        commit()
+        check_out("master")
+        new_branch('feature10')
+        commit()
 
         body: str = \
             """
@@ -56,6 +63,8 @@ class TestClient(BaseTest):
             feature6 annotation1 rebase=nopush=no annotation2
             feature7 annotation1rebase=no push=noannotation2
             feature8 annotation rebase=no push=no rebase=no push=no
+            feature9 annotation push=no-frills ,rebase=no,
+            feature10 annotation push=no-frills ,rebase=no, rebase=no push=no
             """
         rewrite_branch_layout_file(body)
         machete_client = MacheteClient()
@@ -106,6 +115,18 @@ class TestClient(BaseTest):
         assert anno('feature8').qualifiers.push is False
         assert anno('feature8').text_without_qualifiers == 'annotation'
         assert str(anno('feature8').qualifiers) == 'rebase=no push=no'
+
+        assert anno('feature9').unformatted_full_text == 'annotation push=no-frills ,rebase=no,'
+        assert anno('feature9').qualifiers.rebase is True
+        assert anno('feature9').qualifiers.push is True
+        assert anno('feature9').text_without_qualifiers == 'annotation push=no-frills ,rebase=no,'
+        assert str(anno('feature9').qualifiers) == ''
+
+        assert anno('feature10').unformatted_full_text == 'annotation push=no-frills ,rebase=no, rebase=no push=no'
+        assert anno('feature10').qualifiers.rebase is False
+        assert anno('feature10').qualifiers.push is False
+        assert anno('feature10').text_without_qualifiers == 'annotation push=no-frills ,rebase=no,'
+        assert str(anno('feature10').qualifiers) == 'rebase=no push=no'
 
     def test_branch_layout_leading_hash_comment_lines_ignored(self) -> None:
         create_repo_with_remote()
@@ -223,6 +244,105 @@ class TestClient(BaseTest):
         assert not machete_client.is_connected_with_green_edge(
             parent=LocalBranchShortName.of("master"),
             child=LocalBranchShortName.of("develop"),
+            opt_squash_merge_detection=SquashMergeDetection.NONE)
+
+    def test_is_connected_with_green_edge_when_parent_dropped_fork_point(self) -> None:
+        create_repo_with_remote()
+        new_branch("master")
+        commit("m1")
+        push()
+        new_branch("P")
+        commit("p1")
+        push()
+        new_branch("B")
+        commit("b1")
+        check_out("P")
+        commit("p2_X")
+        check_out("B")
+        execute("git rebase P")
+        check_out("P")
+        reset_to("HEAD~1")
+        check_out("B")
+
+        rewrite_branch_layout_file(
+            """
+            P
+                B
+            """
+        )
+
+        machete_client = MacheteClient()
+        assert not machete_client.is_connected_with_green_edge(
+            parent=LocalBranchShortName.of("P"),
+            child=LocalBranchShortName.of("B"),
+            opt_squash_merge_detection=SquashMergeDetection.NONE)
+
+    def test_is_connected_with_green_edge_when_parent_is_behind_remote(self) -> None:
+        local_path, remote_path = create_repo_with_remote()
+        new_branch("master")
+        commit("m1")
+        push()
+        new_branch("P")
+        commit("p1")
+        push()
+        execute(f'git clone -q "{remote_path}" "{local_path}-other"')
+        other_path = f"{local_path}-other"
+        execute(f'cd "{other_path}" && git checkout -q -b P --track origin/P')
+        execute(f'cd "{other_path}" && git config user.email tester@test.com')
+        execute(f'cd "{other_path}" && git config user.name "Tester Test"')
+        execute(f'cd "{other_path}" && git commit --allow-empty -m p2_W')
+        execute(f'cd "{other_path}" && git commit --allow-empty -m p3_W')
+        execute(f'cd "{other_path}" && git push -q origin P')
+        execute("git fetch -q origin")
+        execute("git checkout -q -b B origin/P")
+        commit("b1")
+
+        rewrite_branch_layout_file(
+            """
+            P
+                B
+            """
+        )
+
+        machete_client = MacheteClient()
+        assert machete_client.is_connected_with_green_edge(
+            parent=LocalBranchShortName.of("P"),
+            child=LocalBranchShortName.of("B"),
+            opt_squash_merge_detection=SquashMergeDetection.NONE)
+
+    def test_is_connected_with_green_edge_when_parent_remote_dropped_fork_point(self) -> None:
+        local_path, remote_path = create_repo_with_remote()
+        new_branch("master")
+        commit("m1")
+        push()
+        new_branch("P")
+        commit("p1")
+        push()
+        execute(f'git clone -q "{remote_path}" "{local_path}-other"')
+        other_path = f"{local_path}-other"
+        execute(f'cd "{other_path}" && git checkout -q -b P --track origin/P')
+        execute(f'cd "{other_path}" && git config user.email tester@test.com')
+        execute(f'cd "{other_path}" && git config user.name "Tester Test"')
+        execute(f'cd "{other_path}" && git commit --allow-empty -m p2_X')
+        execute(f'cd "{other_path}" && git push -q origin P')
+        execute("git fetch -q origin")
+        execute("git checkout -q -b B origin/P")
+        commit("b1")
+        execute(f'cd "{other_path}" && git reset --hard HEAD~1')
+        execute(f'cd "{other_path}" && git push -q --force origin P')
+        execute("git fetch -q origin")
+
+        rewrite_branch_layout_file(
+            """
+            P
+                B
+            """
+        )
+
+        machete_client = MacheteClient()
+        assert not machete_client.is_connected_with_green_edge(
+            parent=LocalBranchShortName.of("P"),
+            child=LocalBranchShortName.of("B"),
             opt_squash_merge_detection=SquashMergeDetection.NONE)
 
     def test_is_connected_with_green_edge_false_when_child_merged_to_parent(self) -> None:
