@@ -59,11 +59,18 @@ class MacheteClientWithCodeHosting(StatusMacheteClient):
             return self._get_open_prs_of_current_user()
         return self._get_all_open_prs()
 
+    def __in_org_repo_if_multiple_remotes(self) -> str:
+        # With more than one remote (e.g. `origin` and `upstream` when working on a fork),
+        # it's not obvious which repository the PRs/MRs are looked up in, so name it explicitly.
+        if len(self._git.get_remotes()) > 1:
+            return f' in <b>{self.code_hosting_client.organization}/{self.code_hosting_client.repository}</b>'
+        return ''
+
     def _get_all_open_prs(self) -> List[PullRequest]:
         if self.__all_open_prs is None:
             spec = self.code_hosting_spec
-            print_fmt(f'Checking for open {spec.display_name} {spec.pr_short_name}s... ',
-                      newline=False)
+            in_org_repo = self.__in_org_repo_if_multiple_remotes()
+            print_fmt(f'Checking for open {spec.display_name} {spec.pr_short_name}s{in_org_repo}... ', newline=False)
             self.__all_open_prs = self.code_hosting_client.get_all_open_pull_requests()
             print_fmt(green_ok())
         return self.__all_open_prs
@@ -82,7 +89,8 @@ class MacheteClientWithCodeHosting(StatusMacheteClient):
     def _get_open_prs_by_author(self, author: str) -> List[PullRequest]:
         if author not in self.__open_prs_by_author:
             spec = self.code_hosting_spec
-            print_fmt(f'Checking for open {spec.display_name} {spec.pr_short_name}s by {author}... ', newline=False)
+            in_org_repo = self.__in_org_repo_if_multiple_remotes()
+            print_fmt(f'Checking for open {spec.display_name} {spec.pr_short_name}s{in_org_repo} by {author}... ', newline=False)
             self.__open_prs_by_author[author] = self.code_hosting_client.get_open_pull_requests_by_author(author)
             print_fmt(green_ok())
         return self.__open_prs_by_author[author]
