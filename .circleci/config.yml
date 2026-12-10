@@ -173,6 +173,13 @@ jobs:
           python: "3.14"
           git: 2.51.0
 
+  "python 3_15 git 2_56_1":
+    executor: ubuntu_executor
+    steps:
+      - python_git_tests:
+          python: "3.15"
+          git: 2.56.1
+
   # Note the while we use Linux executor to test against specific Python&git version,
   # on macOS and Windows we're just checking compatibility with the OS itself,
   # relying on whatever recent versions of Python and git are provided in the image.
@@ -291,6 +298,7 @@ test_jobs: &test_jobs
   - python 3_12 git 2_46_1
   - python 3_13 git 2_47_0
   - python 3_14 git 2_51_0
+  - python 3_15 git 2_56_1
   - macos tests
   - windows tests
 
@@ -322,6 +330,7 @@ workflows:
       - python 3_12 git 2_46_1
       - python 3_13 git 2_47_0
       - python 3_14 git 2_51_0
+      - python 3_15 git 2_56_1
       # MacOS and esp. Windows tests take a relatively long time on critical path,
       # and fail very rarely in isolation (i.e. in cases when tests on Linux don't fail).
       - macos tests:
