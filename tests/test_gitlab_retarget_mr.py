@@ -259,7 +259,7 @@ class TestGitLabRetargetMR(BaseTest):
         assert_success(
             ['gitlab', 'retarget-mr'],
             'Switching target branch of MR !20 to feature... OK\n'
-            'Checking for open GitLab MRs... OK\n'
+            'Checking for open GitLab MRs in example-org/example-repo-2... OK\n'
             'Updating description of MR !20... OK\n'
         )
         mr20 = gitlab_api_state.get_mr_by_number(20)
@@ -306,7 +306,7 @@ class TestGitLabRetargetMR(BaseTest):
         assert_success(
             ['gitlab', 'retarget-mr'],
             'Switching target branch of MR !25 to feature... OK\n'
-            'Checking for open GitLab MRs... OK\n'
+            'Checking for open GitLab MRs in example-org/example-repo-1... OK\n'
             'Updating description of MR !25... OK\n'
         )
         mr25 = gitlab_api_state.get_mr_by_number(25)
@@ -348,7 +348,7 @@ class TestGitLabRetargetMR(BaseTest):
         assert_success(
             ['gitlab', 'retarget-mr'],
             'Switching target branch of MR !30 to feature_2... OK\n'
-            'Checking for open GitLab MRs... OK\n'
+            'Checking for open GitLab MRs in example-org/example-repo-1... OK\n'
             'Updating description of MR !30... OK\n'
         )
         mr30 = gitlab_api_state.get_mr_by_number(30)
@@ -388,7 +388,7 @@ class TestGitLabRetargetMR(BaseTest):
         assert_success(
             ['gitlab', 'retarget-mr'],
             'Switching target branch of MR !30 to feature... OK\n'
-            'Checking for open GitLab MRs... OK\n'
+            'Checking for open GitLab MRs in example-org/example-repo-1... OK\n'
             'Updating description of MR !30... OK\n'
         )
         mr30 = gitlab_api_state.get_mr_by_number(30)

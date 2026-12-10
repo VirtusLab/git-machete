@@ -2,6 +2,7 @@
 
 ## New in git-machete 3.46.2
 
+- improved: when the repository has more than one remote, the "Checking for open PRs/MRs..." message now names the GitHub/GitLab organization and repository that is queried
 - fixed: annotation branch qualifiers (such as `push=no` or `rebase=no`) now require whitespace separation from surrounding characters,
   preventing lookalikes like `push=no-frills` from being wrongly detected as qualifiers
 - fixed: remote URLs with a trailing slash or an explicit port in the `ssh://` form are now recognized as GitHub/GitLab remotes
