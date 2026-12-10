@@ -6,7 +6,8 @@ RUN ln -s /usr/local/bin/python /usr/bin/python
 
 ARG git_version
 RUN \
-    apk add --no-cache --virtual=git-build-deps alpine-sdk autoconf gettext wget zlib-dev; \
+    apk add --no-cache --virtual=git-build-deps alpine-sdk autoconf gettext wget zlib-dev \
+      linux-headers `# provides linux/magic.h, required by the Linux fsmonitor backend since git v2.55.0`; \
     wget -q https://github.com/git/git/archive/v$git_version.tar.gz; \
     tar xzf v$git_version.tar.gz; \
     rm v$git_version.tar.gz; \
