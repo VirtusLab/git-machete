@@ -2,6 +2,8 @@ import os
 from pathlib import Path
 from tempfile import mkdtemp
 
+import pytest
+
 from git_machete.git_version_thresholds import WORKTREE_COMMAND
 from git_machete.utils.exceptions import UnderlyingGitException
 from tests.base_test import BaseTest
@@ -50,6 +52,19 @@ class TestFile(BaseTest):
             branch_layout_file_path = Path(branch_layout_file_full_path).parts
             branch_layout_file_path_relative_to_git_dir = '/'.join(branch_layout_file_path[-4:]).rstrip('\n')
             assert branch_layout_file_path_relative_to_git_dir == '.git/worktrees/mars_worktree/machete'
+
+    @pytest.mark.skipif(get_git_version() < WORKTREE_COMMAND, reason="git worktree requires git 2.5")
+    def test_file_in_worktree_with_separate_git_dir(self) -> None:
+        os.chdir(mkdtemp())
+        execute("git init --separate-git-dir=metadata main")
+        os.chdir("main")
+        new_branch("master")
+        execute("git commit --allow-empty -m init")
+        execute("git worktree add -b feature ../linked")
+        layout = Path("..", "metadata", "machete").resolve()
+        os.chdir("../linked")
+
+        assert Path(launch_command("file").rstrip("\n")) == layout
 
     def test_file_outside_git_repo(self) -> None:
         os.chdir(mkdtemp())
