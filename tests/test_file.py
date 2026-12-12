@@ -69,6 +69,20 @@ class TestFile(BaseTest):
 
         assert Path(launch_command("file").rstrip("\n")) == layout
 
+    @pytest.mark.skipif(get_git_version() < WORKTREE_COMMAND, reason="git worktree requires git 2.5")
+    def test_file_in_worktree_of_bare_repo(self) -> None:
+        os.chdir(mkdtemp())
+        create_repo()
+        new_branch("master")
+        commit("Initial commit")
+        bare = Path("..", "bare.git").resolve()
+        linked = Path("..", "linked").resolve()
+        execute(f'git clone --bare . "{bare}"')
+        execute(f'git --git-dir="{bare}" worktree add -b feature "{linked}" master')
+        os.chdir(linked)
+
+        assert Path(launch_command("file").rstrip("\n")) == bare / "machete"
+
     def test_file_outside_git_repo(self) -> None:
         os.chdir(mkdtemp())
         assert_failure(["file", "--debug"], "Not a git repository", expected_type=UnderlyingGitException)
