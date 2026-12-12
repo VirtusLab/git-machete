@@ -4,7 +4,6 @@ import re
 import string
 import sys
 from enum import Enum, auto
-from pathlib import Path as PyPath
 from typing import Any, Dict, Iterator, List, Match, NamedTuple, Optional, Set, Tuple
 
 from git_machete.constants import MAX_COMMITS_FOR_SQUASH_MERGE_DETECTION
@@ -361,18 +360,14 @@ class Git:
 
     def get_main_worktree_git_dir(self) -> AbsPath:
         if not self.__main_worktree_git_dir:
-            # `git rev-parse --git-dir` returns the *current* worktree's git dir
-            # (`.git/worktrees/<name>` inside a linked worktree, just `.git` otherwise);
-            # piggybacking on `get_current_worktree_git_dir` lets the underlying command be served from cache
-            # on the second call rather than rerun.
             git_dir = self.get_current_worktree_git_dir()
-            git_dir_parts = PyPath(git_dir).parts
-            if len(git_dir_parts) >= 3 and git_dir_parts[-3] == '.git' and git_dir_parts[-2] == 'worktrees':
-                self.__main_worktree_git_dir = AbsPath(Path.join_paths(*git_dir_parts[:-2]))
-                debug(f'git dir pointing to {git_dir} - we are in a worktree; '
-                      f'using {self.__main_worktree_git_dir} as the effective git dir instead')
-            else:
+            if self.get_git_version() < WORKTREE_COMMAND:
                 self.__main_worktree_git_dir = git_dir
+            else:
+                # Older Git can report a cwd-prefixed relative common dir from a
+                # subdirectory. Use the already resolved absolute git-dir instead.
+                result = self._popen_git("--git-dir", str(git_dir), "rev-parse", "--git-common-dir")
+                self.__main_worktree_git_dir = AbsPath(result.stdout.strip())
         return self.__main_worktree_git_dir
 
     def get_main_worktree_git_subpath(self, *fragments: str) -> AbsPath:
