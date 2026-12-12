@@ -352,6 +352,24 @@ class TestGitLabCreateMR(BaseTest):
             "Branch master does not have a parent branch (it is a root), target branch for the MR cannot be established."
         )
 
+    def test_gitlab_create_mr_for_branch_included_in_parent_but_not_in_parent_remote(self) -> None:
+        create_repo_with_remote()
+        new_branch("master")
+        commit("initial commit")
+        push()
+        commit("commit meant for feature")
+        new_branch("feature")
+        push()
+
+        rewrite_branch_layout_file("master\n\tfeature")
+        assert_failure(
+            ["gitlab", "create-mr"],
+            "All commits in feature branch are already included in master branch, but not in its remote counterpart origin/master.\n"
+            "If the commits in master that are not in origin/master belong only to feature, "
+            "consider resetting master to origin/master (e.g. git branch --force master origin/master) and retrying.\n"
+            "Cannot create merge request."
+        )
+
     @staticmethod
     def gitlab_api_state_for_test_create_mr_for_chain_in_description() -> MockGitLabAPIState:
         return MockGitLabAPIState.with_mrs(
