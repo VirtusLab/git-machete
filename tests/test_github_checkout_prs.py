@@ -279,7 +279,7 @@ class TestGitHubCheckoutPRs(BaseTest):
         assert_success(['github', 'checkout-prs', '5'], expected_msg)
 
         # Check against multiple PRs
-        expected_msg = 'Checking for open GitHub PRs... OK\n'
+        expected_msg = 'Checking for open GitHub PRs in example-org/example-repo... OK\n'
         assert_success(['github', 'checkout-prs', '3', '12'], expected_msg)
 
     @staticmethod

@@ -236,7 +236,6 @@ class GitHubApi(CodeHostingApi):
                                      'Provide a GitHub API token with `repo` access.\n'
                                      f'Visit `https://{self.domain}/settings/tokens` to generate a new one.\n' + last_line)
             elif err.code == http.HTTPStatus.NOT_FOUND:
-                # TODO (#164): make a dedicated exception here
                 raise MacheteException(
                     f'`{method} {url}` request ended up in 404 response from GitHub. A valid GitHub API token is required.\n'
                     f'Provide a GitHub API token with `repo` access via one of the: {GITHUB_API_SPEC.token_providers_message} '

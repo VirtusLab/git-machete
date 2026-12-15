@@ -146,7 +146,7 @@ class TestGitLabCreateMR(BaseTest):
             Checking if source branch chore/fields exists in origin remote... YES
             Checking if target branch ignore-trailing exists in origin remote... YES
             Creating a draft MR from chore/fields to ignore-trailing... OK, see www.gitlab.com
-            Checking for open GitLab MRs... OK
+            Checking for open GitLab MRs in example-org/example-repo... OK
             Updating description of MR !5 to include the chain of MRs... OK
             Setting milestone of MR !5 to 42... OK
             Adding gitlab_user as assignee to MR !5... OK
@@ -239,7 +239,7 @@ class TestGitLabCreateMR(BaseTest):
             Adding gitlab_user as assignee to MR !6... OK
             Adding foo, bar as reviewers to MR !6... OK
             Updating descriptions of other MRs...
-            Checking for open GitLab MRs... OK
+            Checking for open GitLab MRs in example-org/example-repo... OK
             Updating description of MR !3 (ignore-trailing -> hotfix/add-trigger)... OK
             Updating description of MR !5 (chore/fields -> ignore-trailing)... OK
         """)
@@ -551,7 +551,7 @@ class TestGitLabCreateMR(BaseTest):
         Checking if source branch feature exists in origin_1 remote... YES
         Checking if target branch branch-1 exists in origin_2 remote... YES
         Creating an MR from feature to branch-1... OK, see www.gitlab.com
-        Checking for open GitLab MRs... OK
+        Checking for open GitLab MRs in example-org/example-repo-2... OK
         Updating description of MR !16 to include the chain of MRs... OK
         """  # noqa: E501
 
@@ -613,7 +613,7 @@ class TestGitLabCreateMR(BaseTest):
         Checking if source branch feature_1 exists in origin_2 remote... YES
         Checking if target branch feature exists in origin_1 remote... YES
         Creating an MR from feature_1 to feature... OK, see www.gitlab.com
-        Checking for open GitLab MRs... OK
+        Checking for open GitLab MRs in example-org/example-repo-1... OK
         Updating description of MR !17 to include the chain of MRs... OK
         """
         assert_success(
@@ -647,7 +647,7 @@ class TestGitLabCreateMR(BaseTest):
         Checking if source branch feature_2 exists in origin_1 remote... YES
         Checking if target branch feature exists in origin_1 remote... YES
         Creating an MR from feature_2 to feature... OK, see www.gitlab.com
-        Checking for open GitLab MRs... OK
+        Checking for open GitLab MRs in example-org/example-repo-1... OK
         Updating description of MR !18 to include the chain of MRs... OK
         """
         assert_success(
@@ -669,7 +669,7 @@ class TestGitLabCreateMR(BaseTest):
         Checking if source branch feature_3 exists in origin_1 remote... YES
         Checking if target branch feature_2 exists in origin_1 remote... YES
         Creating an MR from feature_3 to feature_2... OK, see www.gitlab.com
-        Checking for open GitLab MRs... OK
+        Checking for open GitLab MRs in example-org/example-repo-1... OK
         Updating description of MR !19 to include the chain of MRs... OK
         """  # noqa: E501
         assert_success(
@@ -699,7 +699,7 @@ class TestGitLabCreateMR(BaseTest):
         Checking if source branch feature_4 exists in origin_2 remote... YES
         Checking if target branch feature_3 exists in origin_1 remote... YES
         Creating an MR from feature_4 to feature_3... OK, see www.gitlab.com
-        Checking for open GitLab MRs... OK
+        Checking for open GitLab MRs in example-org/example-repo-1... OK
         Updating description of MR !20 to include the chain of MRs... OK
         """
         assert_success(
@@ -730,7 +730,7 @@ class TestGitLabCreateMR(BaseTest):
         Checking if source branch feature_5 exists in origin_2 remote... YES
         Checking if target branch feature_3 exists in origin_1 remote... YES
         Creating an MR from feature_5 to feature_3... OK, see www.gitlab.com
-        Checking for open GitLab MRs... OK
+        Checking for open GitLab MRs in example-org/example-repo-1... OK
         Updating description of MR !21 to include the chain of MRs... OK
         """
         assert_success(

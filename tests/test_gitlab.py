@@ -47,6 +47,16 @@ class TestGitLab(BaseTest):
             assert org_and_repo.organization == organization
             assert org_and_repo.repository == repository
 
+    def test_gitlab_remote_patterns_trailing_slash_and_ssh_port(self) -> None:
+        for url, organization in [('https://gitlab.com/virtuslab/repo_sandbox/', 'virtuslab'),
+                                  ('https://gitlab.com/virtuslab/repo_sandbox.git/', 'virtuslab'),
+                                  ('ssh://git@gitlab.com:22/virtuslab/repo_sandbox.git', 'virtuslab'),
+                                  ('ssh://git@gitlab.com:2222/virtuslab/repo_sandbox', 'virtuslab'),
+                                  ('https://gitlab.com/virtuslab/sub/repo_sandbox/', 'virtuslab/sub'),
+                                  ('ssh://git@gitlab.com:22/virtuslab/sub/repo_sandbox.git', 'virtuslab/sub')]:
+            org_and_repo = OrganizationAndRepository.from_url(domain=GitLabApi.DEFAULT_GITLAB_DOMAIN, url=url)
+            assert org_and_repo == OrganizationAndRepository(organization=organization, repository='repo_sandbox'), f"for {url}"
+
     MR_COUNT_FOR_TEST_GITLAB_API_PAGINATION = 12
 
     @staticmethod

@@ -254,7 +254,7 @@ class TestGitHubRetargetPR(BaseTest):
         assert_success(
             ['github', 'retarget-pr'],
             'Switching base branch of PR #20 to feature... OK\n'
-            'Checking for open GitHub PRs... OK\n'
+            'Checking for open GitHub PRs in example-org/example-repo-2... OK\n'
             'Updating description of PR #20... OK\n'
         )
         pr20 = github_api_state.get_pull_by_number(20)
@@ -330,7 +330,7 @@ class TestGitHubRetargetPR(BaseTest):
         assert_success(
             ['github', 'retarget-pr'],
             'Switching base branch of PR #30 to feature_2... OK\n'
-            'Checking for open GitHub PRs... OK\n'
+            'Checking for open GitHub PRs in example-org/example-repo-1... OK\n'
             'Updating description of PR #30... OK\n'
         )
         pr30 = github_api_state.get_pull_by_number(30)
@@ -370,7 +370,7 @@ class TestGitHubRetargetPR(BaseTest):
         assert_success(
             ['github', 'retarget-pr'],
             'Switching base branch of PR #30 to feature... OK\n'
-            'Checking for open GitHub PRs... OK\n'
+            'Checking for open GitHub PRs in example-org/example-repo-1... OK\n'
             'Updating description of PR #30... OK\n'
         )
         pr30 = github_api_state.get_pull_by_number(30)

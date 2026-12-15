@@ -170,7 +170,6 @@ class GitLabApi(CodeHostingApi):
                                      f'Visit `https://{self.domain}/-/user_settings/personal_access_tokens` '
                                      'to generate a new one.\n' + last_line)
             elif err.code == http.HTTPStatus.NOT_FOUND:
-                # TODO (#164): make a dedicated exception here
                 raise MacheteException(
                     f'`{method} {url}` request ended up in 404 response from GitLab. A valid GitLab API token is required.\n'
                     f'Provide a GitLab API token with `api` access via one of the: {GITLAB_API_SPEC.token_providers_message} '

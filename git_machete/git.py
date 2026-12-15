@@ -690,9 +690,12 @@ class Git:
         if self.__commit_hash_by_revision_cached is None:
             self.__load_branches()
         assert self.__commit_hash_by_revision_cached is not None
-        if revision not in self.__commit_hash_by_revision_cached:
-            self.__commit_hash_by_revision_cached[revision] = self.__find_commit_hash_by_revision(revision)
-        return self.__commit_hash_by_revision_cached[revision]
+        # Branch hashes are cached under their full names (refs/heads/..., refs/remotes/...),
+        # so look up short branch names by their full names, too.
+        full_name = revision.full_name()
+        if full_name not in self.__commit_hash_by_revision_cached:
+            self.__commit_hash_by_revision_cached[full_name] = self.__find_commit_hash_by_revision(full_name)
+        return self.__commit_hash_by_revision_cached[full_name]
 
     def __find_tree_hash_by_revision(self, revision: AnyRevision) -> Optional[FullTreeHash]:
         try:

@@ -281,7 +281,7 @@ class TestGitLabCheckoutMRs(BaseTest):
         assert_success(['gitlab', 'checkout-mrs', '5'], expected_msg)
 
         # Check against multiple MRs
-        expected_msg = 'Checking for open GitLab MRs... OK\n'
+        expected_msg = 'Checking for open GitLab MRs in example-org/example-repo... OK\n'
         assert_success(['gitlab', 'checkout-mrs', '3', '12'], expected_msg)
 
     @staticmethod
