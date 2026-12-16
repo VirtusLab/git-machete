@@ -201,6 +201,15 @@ class MacheteClientWithCodeHosting(StatusMacheteClient):
                 f'{spec.base_branch_name} branch for the {spec.pr_short_name} cannot be established.')
 
         if self._git.is_ancestor_or_equal(current_branch.full_name(), up_branch.full_name()):
+            up_branch_remote = self._git.get_combined_counterpart_for_fetching_of_branch(up_branch)
+            if up_branch_remote and not self._git.is_ancestor_or_equal(current_branch.full_name(), up_branch_remote.full_name()):
+                raise MacheteException(
+                    f'All commits in <b>{current_branch}</b> branch are already included in <b>{up_branch}</b> branch, '
+                    f'but not in its remote counterpart <b>{up_branch_remote}</b>.\n'
+                    f'If the commits in <b>{up_branch}</b> that are not in <b>{up_branch_remote}</b> '
+                    f'belong only to <b>{current_branch}</b>, consider resetting <b>{up_branch}</b> to <b>{up_branch_remote}</b> '
+                    f'(e.g. `git branch --force {up_branch} {up_branch_remote}`) and retrying.\n'
+                    f'Cannot create {spec.pr_full_name}.')
             raise MacheteException(
                 f'All commits in <b>{current_branch}</b> branch are already included in <b>{up_branch}</b> branch.\n'
                 f'Cannot create {spec.pr_full_name}.')
