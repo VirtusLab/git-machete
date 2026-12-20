@@ -487,3 +487,151 @@ class TestGitHubRetargetPR(BaseTest):
             "Branch master does not have a parent branch (it is a root) even though there is an open PR #15 to root.\n"
             "Consider modifying the branch layout file (git machete edit) so that master is a child of root."
         )
+
+    def test_github_retarget_pr_prevents_direct_cycle(self, mocker: MockerFixture) -> None:
+        self.patch_symbol(mocker, 'git_machete.code_hosting.OrganizationAndRepository.from_url', mock_from_url)
+        self.patch_symbol(mocker, "git_machete.github.GitHubToken.for_domain", mock_github_token_for_domain_fake)
+        github_api_state = MockGitHubAPIState.with_prs(
+            mock_pr_json(head='branch-a', base='develop', number=400),
+            mock_pr_json(head='branch-b', base='branch-a', number=401),
+        )
+        self.patch_symbol(mocker, 'urllib.request.urlopen', mock_urlopen(github_api_state))
+
+        create_repo_with_remote()
+        new_branch('develop')
+        commit()
+        push()
+        new_branch('branch-b')
+        commit()
+        push()
+        new_branch('branch-a')
+        commit()
+        push()
+
+        rewrite_branch_layout_file(
+            """
+            develop
+                branch-b
+                    branch-a
+            """
+        )
+
+        assert_failure(
+            ['github', 'retarget-pr'],
+            "Switching base branch of PR #400 to branch-b would form a cycle between GitHub PRs: "
+            "branch-a -> branch-b -> branch-a.\n"
+            "Consider retargeting PR #401 on branch branch-b first."
+        )
+        pr400 = github_api_state.get_pull_by_number(400)
+        assert pr400 is not None
+        assert pr400['base']['ref'] == 'develop'
+
+        assert_success(
+            ['github', 'retarget-pr', '--branch=branch-b'],
+            'Switching base branch of PR #401 to develop... OK\n'
+        )
+        assert_success(
+            ['github', 'retarget-pr'],
+            'Switching base branch of PR #400 to branch-b... OK\n'
+            'Checking for open GitHub PRs... OK\n'
+            'Updating description of PR #400... OK\n'
+        )
+        pr400 = github_api_state.get_pull_by_number(400)
+        assert pr400 is not None
+        assert pr400['base']['ref'] == 'branch-b'
+
+    def test_github_retarget_pr_prevents_multi_hop_cycle(self, mocker: MockerFixture) -> None:
+        self.patch_symbol(mocker, 'git_machete.code_hosting.OrganizationAndRepository.from_url', mock_from_url)
+        self.patch_symbol(mocker, "git_machete.github.GitHubToken.for_domain", mock_github_token_for_domain_fake)
+        github_api_state = MockGitHubAPIState.with_prs(
+            mock_pr_json(head='branch-a', base='develop', number=10),
+            mock_pr_json(head='branch-b', base='branch-a', number=11),
+            mock_pr_json(head='branch-c', base='branch-b', number=12),
+        )
+        self.patch_symbol(mocker, 'urllib.request.urlopen', mock_urlopen(github_api_state))
+
+        create_repo_with_remote()
+        new_branch('develop')
+        commit()
+        push()
+        new_branch('branch-b')
+        commit()
+        push()
+        new_branch('branch-c')
+        commit()
+        push()
+        new_branch('branch-a')
+        commit()
+        push()
+
+        rewrite_branch_layout_file(
+            """
+            develop
+                branch-b
+                    branch-c
+                        branch-a
+            """
+        )
+
+        assert_failure(
+            ['github', 'retarget-pr'],
+            "Switching base branch of PR #10 to branch-c would form a cycle between GitHub PRs: "
+            "branch-a -> branch-c -> branch-b -> branch-a.\n"
+            "Consider retargeting PR #11 on branch branch-b first."
+        )
+        pr10 = github_api_state.get_pull_by_number(10)
+        assert pr10 is not None
+        assert pr10['base']['ref'] == 'develop'
+
+    def test_github_retarget_pr_unrelated_upstream_cycle_and_master_fork_pr(self, mocker: MockerFixture) -> None:
+        self.patch_symbol(mocker, 'git_machete.code_hosting.OrganizationAndRepository.from_url', mock_from_url)
+        self.patch_symbol(mocker, "git_machete.github.GitHubToken.for_domain", mock_github_token_for_domain_fake)
+        github_api_state = MockGitHubAPIState.with_prs(
+            mock_pr_json(head='master', base='master', number=1),
+            mock_pr_json(head='branch-a', base='develop', number=10),
+            mock_pr_json(head='branch-b', base='branch-c', number=11),
+            mock_pr_json(head='branch-c', base='branch-b', number=12),
+        )
+        self.patch_symbol(mocker, 'urllib.request.urlopen', mock_urlopen(github_api_state))
+
+        create_repo_with_remote()
+        new_branch('master')
+        commit()
+        push()
+        new_branch('develop')
+        commit()
+        push()
+        new_branch('branch-b')
+        commit()
+        push()
+        new_branch('branch-a')
+        commit()
+        push()
+
+        rewrite_branch_layout_file(
+            """
+            master
+                branch-a
+            """
+        )
+        assert_success(
+            ['github', 'retarget-pr'],
+            'Switching base branch of PR #10 to master... OK\n'
+        )
+
+        rewrite_branch_layout_file(
+            """
+            develop
+                branch-b
+                    branch-a
+            """
+        )
+        assert_failure(
+            ['github', 'retarget-pr'],
+            "Switching base branch of PR #10 to branch-b would form a cycle between GitHub PRs: "
+            "branch-a -> branch-b -> branch-c -> branch-b.\n"
+            "Consider retargeting PR #12 on branch branch-c first."
+        )
+        pr10 = github_api_state.get_pull_by_number(10)
+        assert pr10 is not None
+        assert pr10['base']['ref'] == 'master'

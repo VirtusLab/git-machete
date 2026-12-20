@@ -505,3 +505,60 @@ class TestGitLabRetargetMR(BaseTest):
             "Branch master does not have a parent branch (it is a root) even though there is an open MR !15 to root.\n"
             "Consider modifying the branch layout file (git machete edit) so that master is a child of root."
         )
+
+    def test_gitlab_retarget_mr_prevents_cycle(self, mocker: MockerFixture) -> None:
+        self.patch_symbol(mocker, 'git_machete.code_hosting.OrganizationAndRepository.from_url', mock_from_url)
+        self.patch_symbol(mocker, 'git_machete.gitlab.GitLabToken.for_domain', mock_gitlab_token_for_domain_fake)
+        gitlab_api_state = MockGitLabAPIState.with_mrs(
+            mock_mr_json(head='branch-a', base='develop', number=10),
+            mock_mr_json(head='branch-b', base='branch-a', number=11),
+            mock_mr_json(head='branch-c', base='branch-b', number=12),
+        )
+        self.patch_symbol(mocker, 'urllib.request.urlopen', mock_urlopen(gitlab_api_state))
+
+        create_repo_with_remote()
+        new_branch('develop')
+        commit()
+        push()
+        new_branch('branch-b')
+        commit()
+        push()
+        new_branch('branch-c')
+        commit()
+        push()
+        new_branch('branch-a')
+        commit()
+        push()
+
+        rewrite_branch_layout_file(
+            """
+            develop
+                branch-b
+                    branch-c
+                        branch-a
+            """
+        )
+
+        assert_failure(
+            ['gitlab', 'retarget-mr'],
+            "Switching target branch of MR !10 to branch-c would form a cycle between GitLab MRs: "
+            "branch-a -> branch-c -> branch-b -> branch-a.\n"
+            "Consider retargeting MR !11 on branch branch-b first."
+        )
+        mr10 = gitlab_api_state.get_mr_by_number(10)
+        assert mr10 is not None
+        assert mr10['target_branch'] == 'develop'
+
+        assert_success(
+            ['gitlab', 'retarget-mr', '--branch=branch-b'],
+            'Switching target branch of MR !11 to develop... OK\n'
+        )
+        assert_success(
+            ['gitlab', 'retarget-mr'],
+            'Switching target branch of MR !10 to branch-c... OK\n'
+            'Checking for open GitLab MRs... OK\n'
+            'Updating description of MR !10... OK\n'
+        )
+        mr10 = gitlab_api_state.get_mr_by_number(10)
+        assert mr10 is not None
+        assert mr10['target_branch'] == 'branch-c'

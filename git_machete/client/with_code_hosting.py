@@ -598,6 +598,7 @@ class MacheteClientWithCodeHosting(StatusMacheteClient):
 
         pr_with_original_base = pr.copy()
         if pr.base != new_base:
+            self.__check_retarget_does_not_form_cycle(pr, new_base)
             print_fmt(
                 f'Switching {spec.base_branch_name} branch of {pr.display_text()} to <b>{new_base}</b>... ', newline=False)
             self.code_hosting_client.set_base_of_pull_request(pr.number, base=new_base)
@@ -632,6 +633,40 @@ class MacheteClientWithCodeHosting(StatusMacheteClient):
                     self.code_hosting_client.set_description_of_pull_request(pr.number, description=new_description)
                     pr.description = new_description
                     print_fmt(green_ok())
+
+    def __find_retarget_cycle(self, pr: PullRequest, new_base: LocalBranchShortName) -> Optional[Tuple[List[str], PullRequest]]:
+        visited_branches: Set[str] = set()
+
+        def dfs(branch: str, path: List[str]) -> Optional[Tuple[List[str], PullRequest]]:
+            # Stop at main/master to avoid false-positive cycles when there is a PR
+            # from main/master in a fork to main/master in the original repo (issue #1276).
+            if branch in ('main', 'master') or branch in visited_branches:
+                return None
+            visited_branches.add(branch)
+
+            open_prs = self.code_hosting_client.get_open_pull_requests_by_head(LocalBranchShortName.of(branch))
+            for other_pr in open_prs:
+                if other_pr.base in path:
+                    return path + [other_pr.base], other_pr
+                result = dfs(other_pr.base, path + [other_pr.base])
+                if result is not None:
+                    return result
+            return None
+
+        return dfs(new_base, [pr.head, new_base])
+
+    def __check_retarget_does_not_form_cycle(self, pr: PullRequest, new_base: LocalBranchShortName) -> None:
+        cycle_and_closing_pr = self.__find_retarget_cycle(pr, new_base)
+        if cycle_and_closing_pr is None:
+            return
+        cycle, closing_pr = cycle_and_closing_pr
+        spec = self.code_hosting_spec
+        cycle_display = " <rarrow/> ".join(f"<b>{branch}</b>" for branch in cycle)
+        raise MacheteException(
+            f"Switching {spec.base_branch_name} branch of {pr.display_text()} to <b>{new_base}</b> "
+            f"would form a cycle between {spec.display_name} {spec.pr_short_name}s: {cycle_display}.\n"
+            f"Consider retargeting {closing_pr.display_text()} on branch <b>{closing_pr.head}</b> first."
+        )
 
     def __derive_code_hosting_domain(self) -> str:
         spec = self.code_hosting_spec
