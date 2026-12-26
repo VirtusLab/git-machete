@@ -2142,6 +2142,9 @@ Delete the branches after sliding them out.
 .TP
 .B  \-M\fP,\fB  \-\-merge
 Update the downstream branch by merge rather than by rebase.
+For stacked branches, rebase is recommended because merges can create tangled history.
+For details, see:
+\%<https://\:github\:.com/\:VirtusLab/\:git-machete#\:can-i-use-git-merge-for-syncing-stacked-branches>
 .TP
 .B  \-n
 If updating by rebase, equivalent to \fB\-\-no\-interactive\-rebase\fP\&.
@@ -2521,6 +2524,9 @@ When printing the status, additionally list the messages of commits introduced o
 .TP
 .B  \-M\fP,\fB  \-\-merge
 Update by merge rather than by rebase.
+For stacked branches, rebase is recommended because merges can create tangled history.
+For details, see:
+\%<https://\:github\:.com/\:VirtusLab/\:git-machete#\:can-i-use-git-merge-for-syncing-stacked-branches>
 .TP
 .B  \-n
 If updating by rebase, equivalent to \fB\-\-no\-interactive\-rebase\fP\&. If updating by merge, equivalent to \fB\-\-no\-edit\-merge\fP\&.
@@ -2682,6 +2688,9 @@ part of history is meant to start. Not allowed if updating by merge.
 .TP
 .B  \-M\fP,\fB  \-\-merge
 Update by merge rather than by rebase.
+For stacked branches, rebase is recommended because merges can create tangled history.
+For details, see:
+\%<https://\:github\:.com/\:VirtusLab/\:git-machete#\:can-i-use-git-merge-for-syncing-stacked-branches>
 .TP
 .B  \-n
 If updating by rebase, equivalent to \fB\-\-no\-interactive\-rebase\fP\&.

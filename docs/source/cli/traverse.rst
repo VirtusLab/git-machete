@@ -103,6 +103,9 @@ This behavior can be customized using ``machete.traverse.whenBranchNotCheckedOut
 -l, --list-commits             When printing the status, additionally list the messages of commits introduced on each branch.
 
 -M, --merge                    Update by merge rather than by rebase.
+                               For stacked branches, rebase is recommended because merges can create tangled history.
+                               For details, see:
+                               https://github.com/VirtusLab/git-machete#can-i-use-git-merge-for-syncing-stacked-branches
 
 -n                             If updating by rebase, equivalent to ``--no-interactive-rebase``. If updating by merge, equivalent to ``--no-edit-merge``.
 

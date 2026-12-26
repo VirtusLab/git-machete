@@ -1562,6 +1562,9 @@ long_docs: Dict[str, str] = {
 
            <b>-M</b>, <b>--merge</b>
               Update the downstream branch by merge rather than by rebase.
+              For stacked branches, rebase is recommended because merges can create tangled history.
+              For details, see:
+              https://github.com/VirtusLab/git-machete#can-i-use-git-merge-for-syncing-stacked-branches
 
            <b>-n</b>
               If updating by rebase, equivalent to `--no-interactive-rebase`.
@@ -1845,6 +1848,9 @@ long_docs: Dict[str, str] = {
 
            <b>-M</b>, <b>--merge</b>
               Update by merge rather than by rebase.
+              For stacked branches, rebase is recommended because merges can create tangled history.
+              For details, see:
+              https://github.com/VirtusLab/git-machete#can-i-use-git-merge-for-syncing-stacked-branches
 
            <b>-n</b>
               If updating by rebase, equivalent to `--no-interactive-rebase`. If updating by merge, equivalent to `--no-edit-merge`.
@@ -1986,6 +1992,9 @@ long_docs: Dict[str, str] = {
 
            <b>-M</b>, <b>--merge</b>
               Update by merge rather than by rebase.
+              For stacked branches, rebase is recommended because merges can create tangled history.
+              For details, see:
+              https://github.com/VirtusLab/git-machete#can-i-use-git-merge-for-syncing-stacked-branches
 
            <b>-n</b>
               If updating by rebase, equivalent to `--no-interactive-rebase`.
