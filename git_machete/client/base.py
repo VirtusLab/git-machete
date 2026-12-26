@@ -2,6 +2,7 @@ import os
 import shlex
 import sys
 import textwrap
+from collections import defaultdict
 from enum import Enum, auto
 from typing import Callable, Dict, Iterator, List, NoReturn, Optional, Sequence, Tuple, TypeVar
 
@@ -482,7 +483,7 @@ class MacheteClient:
                             if commit_hash not in lb_hashes:
                                 yield FullCommitHash.of(commit_hash), BranchPair(lb, remote_branch)
 
-            self.__branch_pairs_by_hash_in_reflog = {}
+            self.__branch_pairs_by_hash_in_reflog = defaultdict(list)
             for hash, branch_pair in generate_entries():
                 # We dedup `branch_pair`s per hash so that a commit which appears multiple times in a single branch's filtered reflog
                 # (e.g. via a `git reset --hard` back to it followed by an advance, then another reset back)
@@ -491,7 +492,7 @@ class MacheteClient:
                 # "...part of the unique history of master and master".
                 # The list-of-pairs shape is preserved (rather than a set) because downstream code relies on sorted ordering
                 # and indexed iteration.
-                existing = self.__branch_pairs_by_hash_in_reflog.setdefault(hash, [])
+                existing = self.__branch_pairs_by_hash_in_reflog[hash]
                 if branch_pair not in existing:
                     existing.append(branch_pair)
 
