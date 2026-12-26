@@ -39,6 +39,12 @@ class TestHelp(BaseTest):
                 assert type(e) is SystemExit
                 assert e.code == ExitCode.ARGUMENT_ERROR
 
+    def test_merge_help_explains_stacked_branch_tradeoff(self) -> None:
+        for command in ("slide-out", "traverse", "update"):
+            output = launch_command("help", command)
+            assert "For stacked branches, rebase is recommended because merges can create tangled history." in output
+            assert "https://github.com/VirtusLab/git-machete#can-i-use-git-merge-for-syncing-stacked-branches" in output
+
     def test_help_output_has_no_ansi_codes(self) -> None:
         for command in commands_and_aliases:
             help_output = launch_command('help', command)

@@ -23,6 +23,9 @@ If updating by merge, merges the upstream (parent) branch into the current branc
                                         part of history is meant to start. Not allowed if updating by merge.
 
 -M, --merge                             Update by merge rather than by rebase.
+                                        For stacked branches, rebase is recommended because merges can create tangled history.
+                                        For details, see:
+                                        https://github.com/VirtusLab/git-machete#can-i-use-git-merge-for-syncing-stacked-branches
 
 -n                                      If updating by rebase, equivalent to ``--no-interactive-rebase``.
                                         If updating by merge, equivalent to ``--no-edit-merge``.

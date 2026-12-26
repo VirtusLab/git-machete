@@ -68,6 +68,9 @@ See help for :ref:`traverse` for more details on the qualifiers.
 --delete                                          Delete the branches after sliding them out.
 
 -M, --merge                                       Update the downstream branch by merge rather than by rebase.
+                                                  For stacked branches, rebase is recommended because merges can create tangled history.
+                                                  For details, see:
+                                                  https://github.com/VirtusLab/git-machete#can-i-use-git-merge-for-syncing-stacked-branches
 
 -n                                                If updating by rebase, equivalent to ``--no-interactive-rebase``.
                                                   If updating by merge, equivalent to ``--no-edit-merge``.
