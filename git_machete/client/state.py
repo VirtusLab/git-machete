@@ -1,3 +1,4 @@
+from collections import defaultdict
 from typing import Dict, List, Optional
 
 from git_machete.annotation import Annotation
@@ -38,7 +39,7 @@ class MacheteState:
         self._managed_branches: List[ManagedBranchName] = []
         self._roots: List[ManagedBranchName] = []
         self._parent_of: Dict[ManagedBranchName, ManagedBranchName] = {}
-        self._children_of: Dict[ManagedBranchName, List[ManagedBranchName]] = {}
+        self._children_of: Dict[ManagedBranchName, List[ManagedBranchName]] = defaultdict(list)
         self._annotations: Dict[ManagedBranchName, Annotation] = {}
 
     # ── Read-only accessors ─────────────────────────────────────────────────
@@ -97,10 +98,7 @@ class MacheteState:
         self._managed_branches.append(managed)
         if parent is not None:
             self._parent_of[managed] = parent
-            if parent in self._children_of:
-                self._children_of[parent].append(managed)
-            else:
-                self._children_of[parent] = [managed]
+            self._children_of[parent].append(managed)
         else:
             self._roots.append(managed)
         if annotation is not None:
@@ -128,8 +126,11 @@ class MacheteState:
         """Add branch as a child of parent, appending it to managed_branches."""
         managed = ManagedBranchName(branch)
         self._parent_of[managed] = parent
-        existing = self._children_of.get(parent, [])
-        self._children_of[parent] = ([managed] + existing) if as_first_child else (existing + [managed])
+        children = self._children_of[parent]
+        if as_first_child:
+            children.insert(0, managed)
+        else:
+            children.append(managed)
         self._managed_branches.append(managed)
 
     # ── Removing / rewiring branches ────────────────────────────────────────
@@ -185,7 +186,7 @@ class MacheteState:
         """
         self._roots = [ManagedBranchName(b) for b in initial_roots]
         self._parent_of = {}
-        self._children_of = {}
+        self._children_of.clear()
         self._managed_branches = []
 
     def wire_as_child(
@@ -198,10 +199,7 @@ class MacheteState:
         managed_parent = ManagedBranchName(parent)
         managed_child = ManagedBranchName(child)
         self._parent_of[managed_child] = managed_parent
-        if managed_parent in self._children_of:
-            self._children_of[managed_parent].append(managed_child)
-        else:
-            self._children_of[managed_parent] = [managed_child]
+        self._children_of[managed_parent].append(managed_child)
 
     def wire_as_root(self, branch: LocalBranchShortName) -> None:
         """Append branch to roots without touching managed_branches.
