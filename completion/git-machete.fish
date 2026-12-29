@@ -21,6 +21,21 @@ function __machete_addable_branches
   git machete list addable | sed 's/$/\tBranch/'
 end
 
+function __machete_complete_roots
+  set -l value (string replace -r '^--roots=' '' -- (commandline -ct))
+  set -l prefix ''
+  if string match -q '*,*' -- "$value"
+    set prefix (string replace -r '[^,]*$' '' -- "$value")
+  end
+  set -l already_given (string split ',' -- "$prefix")
+  for entry in (__fish_git_local_branches)
+    set -l branch (string split -m 1 \t -- "$entry")[1]
+    if not contains -- "$branch" $already_given
+      printf '%s%s\n' "$prefix" "$entry"
+    end
+  end
+end
+
 function __machete_managed_branches
   git machete list managed | sed 's/$/\tManaged Branch/'
 end
@@ -79,7 +94,7 @@ complete -c git-machete -n "__fish_seen_subcommand_from diff d; and not __fish_s
 complete -c git-machete -n "not __fish_seen_subcommand_from $__machete_commands"                                              -f                           -a discover                      -d 'Automatically discover tree of branch dependencies'
 complete -c git-machete -n "__fish_seen_subcommand_from discover; and not __fish_seen_subcommand_from --checked-out-since -C" -x -l checked-out-since -s C                                  -d 'Only consider branches checked out at least once since the given date. <date> can be e.g. 2 weeks ago or 2020-06-01, as in git log --since=<date>'
 complete -c git-machete -n "__fish_seen_subcommand_from discover; and not __fish_seen_subcommand_from --list-commits -l"      -f -l list-commits      -s l                                  -d 'When printing the discovered tree, additionally lists the messages of commits introduced on each branch (as for git machete status)'
-complete -c git-machete -n "__fish_seen_subcommand_from discover"                                                             -x -l roots             -s r -a '(__fish_git_local_branches)' -d 'Comma-separated list of branches that should be considered roots of trees of branch dependencies'
+complete -c git-machete -n "__fish_seen_subcommand_from discover"                                                             -x -l roots             -s r -a '(__machete_complete_roots)' -d 'Comma-separated list of branches that should be considered roots of trees of branch dependencies'
 complete -c git-machete -n "__fish_seen_subcommand_from discover; and not __fish_seen_subcommand_from --yes -y"               -f -l yes               -s y                                  -d 'Do not ask for confirmation before saving the newly-discovered tree'
 
 # git machete edit

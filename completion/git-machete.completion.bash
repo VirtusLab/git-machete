@@ -44,6 +44,19 @@ _git_machete_filter_mutex_groups() {
   echo "$opts"
 }
 
+_git_machete_complete_roots() {
+  local value="$1" prefix="" branch candidates=""
+  if [[ $value == *,* ]]; then
+    prefix="${value%,*},"
+  fi
+  while IFS= read -r branch; do
+    if [[ ",$prefix" != *",$branch,"* ]]; then
+      candidates+="$branch"$'\n'
+    fi
+  done < <(__git_heads)
+  __gitcomp "$candidates" "$prefix" "${value##*,}"
+}
+
 _git_machete() {
   local cmds="add advance anno completion delete-unmanaged diff discover edit file fork-point github gitlab go help is-managed list log reapply rename show slide-out squash status traverse update version"
   local help_topics="$cmds config format hooks"
@@ -88,7 +101,7 @@ _git_machete() {
     --color=*) __gitcomp "$opt_color_args" "" "${cur##--color=}" ;;
     --down-fork-point=*|--fork-point=*|--override-to=*) __gitcomp "$(__git_refs)" "" "${cur##--*=}" ;;
     --return-to=*) __gitcomp "$opt_return_to_args" "" "${cur##--return-to=}" ;;
-    --roots=*) __gitcomp "$(__git_heads)" "" "${cur##--roots=}" ;;
+    --roots=*) _git_machete_complete_roots "${cur#--roots=}" ;;
     --squash-merge-detection=*) __gitcomp "$opt_squash_merge_detection_args" "" "${cur##--squash-merge-detection=}" ;;
     --start-from=*) __gitcomp "$opt_start_from_args $(__git_heads)" "" "${cur##--start-from=}" ;;
     --stop-after=*) __gitcomp "$(__git_heads)" "" "${cur##--stop-after=}" ;;
@@ -211,8 +224,7 @@ _git_machete() {
           # which is only properly installed by some package systems as for now (see PACKAGES.md).
           -h) __gitcomp "$help_topics" ;;
           --return-to) __gitcomp "$opt_return_to_args" ;;
-          # TODO (#111): complete the comma-separated list of roots
-          -r|--roots) __gitcomp "$(__git_heads)" ;;
+          -r|--roots) _git_machete_complete_roots "$cur" ;;
           --squash-merge-detection) __gitcomp "$opt_squash_merge_detection_args" ;;
           --start-from) __gitcomp "$opt_start_from_args $(__git_heads)" ;;
           --stop-after) __gitcomp "$(__git_heads)" ;;
