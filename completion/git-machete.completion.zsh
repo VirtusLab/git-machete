@@ -54,11 +54,10 @@ _git-machete() {
             "${common_flags[@]}"
           ;;
         (discover)
-          # TODO (#111): complete the comma-separated list of roots
           _arguments \
             '(-C --checked-out-since)'{-C,--checked-out-since=}'[Only consider branches checked out at least once since the given date]' \
             '(-l --list-commits)'{-l,--list-commits}'[List the messages of commits introduced on each branch]' \
-            '(-r --roots)'{-r,--roots=}'[Comma-separated list of branches to be considered roots of trees of branch dependencies (typically develop and/or master)]: :__git_branch_names' \
+            '(-r --roots)'{-r,--roots=}'[Comma-separated list of branches to be considered roots of trees of branch dependencies (typically develop and/or master)]: :__git_machete_complete_roots' \
             '(-y --yes)'{-y,--yes}'[Do not ask for confirmation]' \
             "${common_flags[@]}"
           ;;
@@ -461,6 +460,22 @@ __git_machete_opt_start_from_args_or_branches() {
   __git_machete_opt_start_from_args
   __git_branch_names
 }
+__git_machete_complete_roots() {
+  if [[ $PREFIX != *,* ]]; then
+    __git_branch_names
+    return
+  fi
+  local prefix="${PREFIX%,*}," branch
+  local -a branches result
+  IFS=$'\n' branches=($(git for-each-ref --format='%(refname:strip=2)' refs/heads 2>/dev/null))
+  for branch in "${branches[@]}"; do
+    if [[ ",$prefix" != *",$branch,"* ]]; then
+      result+=("$prefix$branch")
+    fi
+  done
+  compadd -a result
+}
+
 __git_machete_list_addable() {
   local result
   IFS=$'\n' result=($(git machete list addable 2>/dev/null))

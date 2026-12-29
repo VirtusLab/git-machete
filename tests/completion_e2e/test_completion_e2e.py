@@ -66,6 +66,27 @@ test_cases: Dict[str, str] = {
         "allow-ownership-link build-chain call-ws develop drop-constraint hotfix/add-trigger master",
     "git machete discover -":
         "-C --checked-out-since --debug -h --help -l --list-commits -r --roots -v --verbose -y --yes",
+    "git machete discover --roots=":
+        "allow-ownership-link build-chain call-ws develop drop-constraint hotfix/add-trigger master",
+    "git machete discover --roots ":
+        "allow-ownership-link build-chain call-ws develop drop-constraint hotfix/add-trigger master",
+    "git machete discover -r ":
+        "allow-ownership-link build-chain call-ws develop drop-constraint hotfix/add-trigger master",
+    "git machete discover --roots=ma":
+        "master",
+    "git machete discover --roots=develop,ma":
+        "develop,master",
+    "git machete discover --roots develop,ma":
+        "develop,master",
+    "git machete discover -r develop,ma":
+        "develop,master",
+    "git machete discover --roots=develop,master,hot":
+        "develop,master,hotfix/add-trigger",
+    "git machete discover --roots=develop,d":
+        "develop,drop-constraint",
+    "git machete discover --roots=develop,":
+        "develop,allow-ownership-link develop,build-chain develop,call-ws "
+        "develop,drop-constraint develop,hotfix/add-trigger develop,master",
     "git machete e":
         "edit",
     "git machete f":
