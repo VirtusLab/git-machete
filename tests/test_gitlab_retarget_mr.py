@@ -5,7 +5,7 @@ from pytest_mock import MockerFixture
 from tests.base_test import BaseTest
 from tests.cli_runner import assert_failure, assert_success, launch_command, rewrite_branch_layout_file
 from tests.git_repository import (add_remote, check_out, commit, create_repo, create_repo_with_remote, new_branch, push, remove_remote,
-                                  set_git_config_key, set_remote_url)
+                                  set_git_config_key)
 from tests.mockers_code_hosting import mock_from_url
 from tests.mockers_gitlab import MockGitLabAPIState, mock_gitlab_token_for_domain_fake, mock_mr_json, mock_urlopen
 
@@ -41,7 +41,7 @@ class TestGitLabRetargetMR(BaseTest):
         new_branch('feature_4')
         push()
         check_out('feature')
-        # Let's force a 307 redirect during the PUT.
+        # Force a 405 "Non GET methods are not allowed for moved projects" response during the PUT.
         add_remote('new_origin', 'https://gitlab.com/example-org/old-example-repo.git')
 
         body: str = \
@@ -69,21 +69,16 @@ class TestGitLabRetargetMR(BaseTest):
             expected_result=expected_status_output
         )
 
-        assert_failure(
-            ['gitlab', 'retarget-mr'],
-            """
-            Request PUT https://gitlab.com/api/v4/projects/example-org%2Fold-example-repo/merge_requests/15
-            ended up in Non GET methods are not allowed for moved projects response from GitLab.
-            Please report this error as a comment under https://github.com/VirtusLab/git-machete/issues/1212.
-            As a workaround for now, please check git remote -v.
-            Most likely you use an old URL of a project that has been moved since.
-            Use git remote set-url <remote> <URL> to update the URL."""
-        )
-
-        set_remote_url('new_origin', 'https://gitlab.com/example-org/example-repo.git')
         assert_success(
             ['gitlab', 'retarget-mr'],
-            "Switching target branch of MR !15 to develop... OK\n"
+            """
+            Switching target branch of MR !15 to develop...
+            Warn: GitLab API returned 405 HTTP status with error message: Non GET methods are not allowed for moved projects.
+            It looks like the namespace or project name got changed recently and is outdated.
+            New namespace is example-org and new project is example-repo.
+            You can update your remote repository via: git remote set-url <remote_name> <new_repository_url>.
+            OK
+            """
         )
 
         expected_status_output = """
@@ -109,7 +104,7 @@ class TestGitLabRetargetMR(BaseTest):
 
         assert_failure(
             ['gitlab', 'retarget-mr'],
-            'Multiple MRs in example-org/example-repo have feature_4 as its source branch: !35, !40'
+            'Multiple MRs in example-org/old-example-repo have feature_4 as its source branch: !35, !40'
         )
 
     @staticmethod

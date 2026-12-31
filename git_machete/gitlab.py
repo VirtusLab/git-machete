@@ -17,6 +17,7 @@ from git_machete.utils.collections import map_truthy_only
 from git_machete.utils.debug_log import compact_dict, debug
 from git_machete.utils.exceptions import MacheteException, UnexpectedMacheteException
 from git_machete.utils.fs import slurp_file
+from git_machete.utils.markup import warn
 from git_machete.utils.paths import AbsPath
 
 GITLAB_TOKEN_ENV_VAR = 'GITLAB_TOKEN'
@@ -103,6 +104,7 @@ class GitLabApi(CodeHostingApi):
     def __init__(self, *, domain: str, organization: str, repository: str) -> None:
         super().__init__(domain, organization, repository)
         self.__token: Optional[GitLabToken] = GitLabToken.for_domain(domain)
+        self.__project_api_path = f'/projects/{self.__url_encode_project_name(organization, repository)}'
 
     @staticmethod
     def __get_merge_request_from_json(mr_json: Dict[str, Any]) -> PullRequest:
@@ -176,16 +178,40 @@ class GitLabApi(CodeHostingApi):
                     f'Visit `https://{self.domain}/-/user_settings/personal_access_tokens` to generate a new one.')
             elif err.code == http.HTTPStatus.METHOD_NOT_ALLOWED:
                 error_response = json.loads(err.read().decode())
-                if error_response.get("message") == "Non GET methods are not allowed for moved projects":
-                    raise MacheteException(
-                        f"Request `{method} {url}`\n"
-                        f"ended up in `{error_response.get('message')}` response from GitLab.\n"
-                        "Please report this error as a comment under `https://github.com/VirtusLab/git-machete/issues/1212`.\n"
-                        "As a workaround for now, please check `git remote -v`.\n"
-                        "Most likely you use an old URL of a project that has been moved since.\n"
-                        "Use `git remote set-url <remote> <URL>` to update the URL.")
+                error_message = error_response.get("message")
+                if error_message == "Non GET methods are not allowed for moved projects":
+                    match = re.match(r'^(/projects/[^/]+)(/.*)?$', path)
+                    if not match:
+                        raise UnexpectedMacheteException(
+                            f'Could not extract project path from request path: `{path}`.')
+                    old_project_api_path = match.group(1)
+                    path_suffix = match.group(2) or ''
+                    project = self.__fire_gitlab_api_request(method='GET', path=old_project_api_path)
+                    project_id = project.get('id')
+                    path_with_namespace = project.get('path_with_namespace')
+                    if project_id is None or not path_with_namespace or '/' not in path_with_namespace:
+                        raise UnexpectedMacheteException(
+                            f'Could not determine new location for moved project from `{old_project_api_path}`.')
+                    new_project_api_path = f'/projects/{project_id}'
+                    if new_project_api_path == old_project_api_path:
+                        raise UnexpectedMacheteException(
+                            f'GitLab API returned `{err.code}` HTTP status with error message: `{error_message}` '
+                            f'for `{method} {url}` even after resolving project path.')
+                    new_namespace, new_project = path_with_namespace.rsplit('/', 1)
+                    result = self.__fire_gitlab_api_request(
+                        method=method, path=f'{new_project_api_path}{path_suffix}', request_body=request_body)
+                    if old_project_api_path == self.__project_api_path:
+                        self.__project_api_path = new_project_api_path
+                    # Break off the dangling `... ` in-progress line before warning
+                    # (the 405 is only reachable for mutations, each preceded by such a line).
+                    print()
+                    warn(f'GitLab API returned `{err.code}` HTTP status with error message: `{error_message}`.\n'
+                         'It looks like the namespace or project name got changed recently and is outdated.\n'
+                         f'New namespace is <b>{new_namespace}</b> and new project is <b>{new_project}</b>.\n'
+                         'You can update your remote repository via: `git remote set-url <remote_name> <new_repository_url>`.')
+                    return result
                 else:
-                    UnexpectedMacheteException(
+                    raise UnexpectedMacheteException(
                         f'GitLab API returned 405 (Method Not Allowed) HTTP status with error message: `{err.reason}`.')
             elif err.code >= 500:
                 raise MacheteException(f'GitLab API returned `{err.code}` '
@@ -205,8 +231,7 @@ class GitLabApi(CodeHostingApi):
             path_suffix: str,
             request_body: Optional[Dict[str, Any]] = None
     ) -> Any:
-        project = self.__url_encode_project_name(self.organization, self.repository)
-        path = f'/projects/{project}{path_suffix}'
+        path = f'{self.__project_api_path}{path_suffix}'
         return self.__fire_gitlab_api_request(method=method, path=path, request_body=request_body)
 
     @staticmethod
@@ -220,8 +245,7 @@ class GitLabApi(CodeHostingApi):
             return str(response)
 
     def __get_repo_id_by_org_repo(self) -> int:
-        project = self.__url_encode_project_name(self.organization, self.repository)
-        return int(self.__fire_gitlab_api_request(method='GET', path=f'/projects/{project}')['id'])  # cast to int to satisfy mypy
+        return int(self.__fire_gitlab_api_request(method='GET', path=self.__project_api_path)['id'])  # cast to int to satisfy mypy
 
     def create_pull_request(self, head: str, head_org_repo: OrganizationAndRepository,
                             *, base: str, title: str, description: str, draft: bool) -> PullRequest:
