@@ -58,12 +58,16 @@ class MockGitLabAPIState:
     def with_mrs(*mrs: Dict[str, Any]) -> "MockGitLabAPIState":
         projects = {
             1: {'id': 1, 'namespace': {'full_path': 'tester/tester/repo_sandbox'}, 'name': 'repo_sandbox',
+                'path_with_namespace': 'tester/tester/repo_sandbox',
                 'http_url_to_repo': 'https://gitlab.com/tester/tester/repo_sandbox.git'},
             2: {'id': 2, 'namespace': {'full_path': 'example-org/example-repo'}, 'name': 'example-repo',
+                'path_with_namespace': 'example-org/example-repo',
                 'http_url_to_repo': 'https://gitlab.com/example-org/example-repo.git'},
             3: {'id': 3, 'namespace': {'full_path': 'example-org/example-repo-1'}, 'name': 'example-repo-1',
+                'path_with_namespace': 'example-org/example-repo-1',
                 'http_url_to_repo': 'https://gitlab.com/example-org/example-repo-1.git'},
             4: {'id': 4, 'namespace': {'full_path': 'example-org/example-repo-2'}, 'name': 'example-repo-2',
+                'path_with_namespace': 'example-org/example-repo-2',
                 'http_url_to_repo': 'https://gitlab.com/example-org/example-repo-2.git'},
         }
         return MockGitLabAPIState(projects, *mrs)
@@ -135,6 +139,9 @@ def __mock_urlopen_impl(gitlab_api_state: MockGitLabAPIState, request: Request) 
             raise error_404()
         elif url_path_matches('/projects/*'):
             repo_name = urllib.parse.unquote(url_segments[-1])
+            if repo_name == 'example-org/old-example-repo':
+                # Simulate GitLab following the moved project redirect for GET requests.
+                return MockAPIResponse(HTTPStatus.OK, gitlab_api_state.projects[2])
             for project in gitlab_api_state.projects.values():
                 if project['namespace']['full_path'] == repo_name:
                     return MockAPIResponse(HTTPStatus.OK, project)

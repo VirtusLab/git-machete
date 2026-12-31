@@ -1,19 +1,23 @@
 import itertools
+import json
 import os
 import textwrap
 from contextlib import contextmanager
 from typing import Iterator
 
+import pytest
 from pytest_mock import MockerFixture
 
 from git_machete.code_hosting import OrganizationAndRepository
+from git_machete.git import LocalBranchShortName
 from git_machete.gitlab import GitLabApi, GitLabToken
+from git_machete.utils.exceptions import UnexpectedMacheteException
 from tests.base_test import BaseTest
 from tests.cli_runner import assert_failure, assert_success, launch_command, rewrite_branch_layout_file
 from tests.git_repository import (add_remote, check_out, commit, create_repo, create_repo_with_remote, delete_branch, new_branch, push,
                                   set_git_config_key, unset_git_config_key)
 from tests.mockers import fake_executables_on_path, mock_input_returning_y, overridden_environment, temporary_home_directory
-from tests.mockers_code_hosting import mock_from_url
+from tests.mockers_code_hosting import MockHTTPError, mock_from_url
 from tests.mockers_gitlab import (MockGitLabAPIState, mock_gitlab_token_for_domain_fake, mock_gitlab_token_for_domain_none, mock_mr_json,
                                   mock_urlopen)
 from tests.shell import write_to_file
@@ -31,6 +35,78 @@ class TestGitLab(BaseTest):
     def test_gitlab_api_constructor(self) -> None:
         # This is solely to make mypy check if the class correctly implements abstract methods from CodeHostingApi.
         GitLabApi(domain="gitlab.com", organization="my-org", repository="my-repo")
+
+    def test_gitlab_reuses_moved_project(self, mocker: MockerFixture) -> None:
+        self.patch_symbol(mocker, 'git_machete.gitlab.GitLabToken.for_domain', mock_gitlab_token_for_domain_none)
+        state = MockGitLabAPIState.with_mrs(mock_mr_json(head='feature', base='master', number=15))
+        state.projects[2].update(
+            namespace={'full_path': 'moved-org/sub'},
+            name='moved-repo',
+            path_with_namespace='moved-org/sub/moved-repo',
+        )
+        requests = mocker.Mock(side_effect=mock_urlopen(state))
+        self.patch_symbol(mocker, 'urllib.request.urlopen', requests)
+        api = GitLabApi(domain='gitlab.com', organization='example-org', repository='old-example-repo')
+
+        api.set_base_of_pull_request(15, LocalBranchShortName.of('develop'))
+        api.set_description_of_pull_request(15, 'Updated description')
+        prefix = 'https://gitlab.com/api/v4/projects/2'
+        assert [(call[0][0].method, call[0][0].full_url) for call in requests.call_args_list] == [
+            ('PUT', 'https://gitlab.com/api/v4/projects/example-org%2Fold-example-repo/merge_requests/15'),
+            ('GET', 'https://gitlab.com/api/v4/projects/example-org%2Fold-example-repo'),
+            ('PUT', f'{prefix}/merge_requests/15'),
+            ('PUT', f'{prefix}/merge_requests/15'),
+        ]
+        api.add_assignees_to_pull_request(15, ['gitlab_user'])
+        assert requests.call_args[0][0].full_url == f'{prefix}/merge_requests/15'
+        assert json.loads(requests.call_args[0][0].data) == {'assignee_ids': [123456]}
+        mrs = api.get_all_open_pull_requests()
+        assert requests.call_args[0][0].full_url == f'{prefix}/merge_requests?state=opened&per_page=100'
+        assert len(mrs) == 1
+        assert mrs[0].base == 'develop'
+        assert mrs[0].description == 'Updated description'
+
+        other_api = GitLabApi(domain='gitlab.com', organization='tester', repository='repo_sandbox')
+        other_api.set_description_of_pull_request(15, 'Other project')
+        assert requests.call_args[0][0].full_url == 'https://gitlab.com/api/v4/projects/tester%2Frepo_sandbox/merge_requests/15'
+
+    def test_gitlab_moved_fork_create_mr_keeps_target_project_path(self, mocker: MockerFixture) -> None:
+        self.patch_symbol(mocker, 'git_machete.gitlab.GitLabToken.for_domain', mock_gitlab_token_for_domain_none)
+        state = MockGitLabAPIState.with_mrs()
+        requests = mocker.Mock(side_effect=mock_urlopen(state))
+        self.patch_symbol(mocker, 'urllib.request.urlopen', requests)
+        api = GitLabApi(domain='gitlab.com', organization='example-org', repository='example-repo-1')
+
+        mr = api.create_pull_request(
+            head='feature',
+            head_org_repo=OrganizationAndRepository(organization='example-org', repository='old-example-repo'),
+            base='develop',
+            title='Add feature',
+            description='Body',
+            draft=False,
+        )
+        assert mr.head == 'feature'
+        assert [(call[0][0].method, call[0][0].full_url) for call in requests.call_args_list] == [
+            ('GET', 'https://gitlab.com/api/v4/projects/example-org%2Fexample-repo-1'),
+            ('POST', 'https://gitlab.com/api/v4/projects/example-org%2Fold-example-repo/merge_requests'),
+            ('GET', 'https://gitlab.com/api/v4/projects/example-org%2Fold-example-repo'),
+            ('POST', 'https://gitlab.com/api/v4/projects/2/merge_requests'),
+        ]
+        api.get_all_open_pull_requests()
+        expected_url = (
+            'https://gitlab.com/api/v4/projects/example-org%2Fexample-repo-1'
+            '/merge_requests?state=opened&per_page=100'
+        )
+        assert requests.call_args[0][0].full_url == expected_url
+
+    def test_gitlab_non_moved_405_raises(self, mocker: MockerFixture) -> None:
+        self.patch_symbol(mocker, 'git_machete.gitlab.GitLabToken.for_domain', mock_gitlab_token_for_domain_none)
+        error = MockHTTPError('gitlab.com', 405, {'message': 'Method Not Allowed'}, None, None)  # type: ignore[arg-type]
+        self.patch_symbol(mocker, 'urllib.request.urlopen', mocker.Mock(side_effect=error))
+        api = GitLabApi(domain='gitlab.com', organization='example-org', repository='example-repo')
+
+        with pytest.raises(UnexpectedMacheteException):
+            api.set_base_of_pull_request(15, LocalBranchShortName.of('develop'))
 
     def test_gitlab_remote_patterns(self) -> None:
         organization = 'virtuslab'
