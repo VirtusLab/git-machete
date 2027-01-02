@@ -4,9 +4,11 @@ import textwrap
 from contextlib import contextmanager
 from typing import Iterator
 
+import pytest
 from pytest_mock import MockerFixture
 
 from git_machete.code_hosting import OrganizationAndRepository
+from git_machete.git import LocalBranchShortName
 from git_machete.gitlab import GitLabApi, GitLabToken
 from tests.base_test import BaseTest
 from tests.cli_runner import assert_failure, assert_success, launch_command, rewrite_branch_layout_file
@@ -31,6 +33,20 @@ class TestGitLab(BaseTest):
     def test_gitlab_api_constructor(self) -> None:
         # This is solely to make mypy check if the class correctly implements abstract methods from CodeHostingApi.
         GitLabApi(domain="gitlab.com", organization="my-org", repository="my-repo")
+
+    @pytest.mark.parametrize("head", ["feature/ordinary", "feature/a+b", "feature/a&b", "feature/a#b", "feature/a%20b", "feature/café"])
+    def test_gitlab_api_encodes_head(self, mocker: MockerFixture, head: str) -> None:
+        self.patch_symbol(mocker, 'git_machete.gitlab.GitLabToken.for_domain', mock_gitlab_token_for_domain_none)
+        state = MockGitLabAPIState.with_mrs(
+            mock_mr_json(head=head, base='develop', number=15),
+            mock_mr_json(head='feature/other', base='develop', number=16))
+        requests = mocker.Mock(side_effect=mock_urlopen(state))
+        self.patch_symbol(mocker, 'urllib.request.urlopen', requests)
+        api = GitLabApi(domain='gitlab.com', organization='example-org', repository='example-repo')
+
+        pulls = api.get_open_pull_requests_by_head(LocalBranchShortName.of(head))
+        assert [(pr.number, pr.head) for pr in pulls] == [(15, head)]
+        assert all(ord(character) < 128 for character in requests.call_args[0][0].full_url)
 
     def test_gitlab_remote_patterns(self) -> None:
         organization = 'virtuslab'

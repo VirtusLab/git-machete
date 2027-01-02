@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import urllib.error
+import urllib.parse
 # Deliberately NOT using much more convenient `requests` to avoid external dependencies in production code
 import urllib.request
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
@@ -467,7 +468,8 @@ class GitHubApi(CodeHostingApi):
         return self.__get_open_pull_requests_by_author_via_graphql(author)
 
     def get_open_pull_requests_by_head(self, head: LocalBranchShortName) -> List[PullRequest]:
-        prs = self.__fire_github_api_repo_request(method='GET', path_suffix=f'/pulls?head={self.organization}:{head}')
+        path_suffix = f'/pulls?head={self.organization}:{urllib.parse.quote(head, safe="")}'
+        prs = self.__fire_github_api_repo_request(method='GET', path_suffix=path_suffix)
         return [self.__get_pull_request_from_json(pr) for pr in prs]
 
     def get_current_user_login(self) -> Optional[str]:
