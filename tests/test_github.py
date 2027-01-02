@@ -5,6 +5,7 @@ import textwrap
 from contextlib import contextmanager
 from typing import Iterator
 
+import pytest
 from pytest_mock import MockerFixture
 
 from git_machete.code_hosting import OrganizationAndRepository
@@ -63,6 +64,20 @@ class TestGitHub(BaseTest):
         other_api = GitHubApi(domain='github.com', organization='tester', repository='repo_sandbox')
         other_api.set_description_of_pull_request(15, 'Other repository')
         assert requests.call_args[0][0].full_url == 'https://api.github.com/repos/tester/repo_sandbox/pulls/15'
+
+    @pytest.mark.parametrize("head", ["feature/ordinary", "feature/a+b", "feature/a&b", "feature/a#b", "feature/a%20b", "feature/café"])
+    def test_github_api_encodes_head(self, mocker: MockerFixture, head: str) -> None:
+        self.patch_symbol(mocker, 'git_machete.github.GitHubToken.for_domain', mock_github_token_for_domain_none)
+        state = MockGitHubAPIState.with_prs(
+            mock_pr_json(head=head, base='develop', number=15),
+            mock_pr_json(head='feature/other', base='develop', number=16))
+        requests = mocker.Mock(side_effect=mock_urlopen(state))
+        self.patch_symbol(mocker, 'urllib.request.urlopen', requests)
+        api = GitHubApi(domain='github.com', organization='example-org', repository='example-repo')
+
+        pulls = api.get_open_pull_requests_by_head(LocalBranchShortName.of(head))
+        assert [(pr.number, pr.head) for pr in pulls] == [(15, head)]
+        assert all(ord(character) < 128 for character in requests.call_args[0][0].full_url)
 
     def test_github_remote_patterns(self) -> None:
         organization = 'virtuslab'
